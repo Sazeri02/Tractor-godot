@@ -71,17 +71,19 @@ func _rank(id: String) -> int:
 ## Whole runs by the good robot, taking one part whenever it can and then its usual taste.
 func _try_builds() -> void:
 	var usual := TASTE.duplicate()
-	var all := RunProfile.new()
-	all.unlocked = Parts.UNLOCKS.size()
 	var only := OS.get_cmdline_user_args()
-	for id: String in Parts.ALL:
+	for id: String in [""] + Parts.ALL.keys():
 		if only.size() > 1 and not only.has(id):
 			continue
 		_taste = [id]
 		_taste.append_array(usual)
+		# What a new player can draw, plus the part being tried.
+		var pool := RunProfile.new().pool()
+		if id != "" and not pool.has(id):
+			pool.append(id)
 		var won := 0
 		for n in RUNS:
-			var run := RunState.new("rooster", all.pool(), n + 1)
+			var run := RunState.new("rooster", pool, n + 1)
 			var going := RunState.Result.NEXT
 			while going == RunState.Result.NEXT:
 				_shop(run)
@@ -91,7 +93,7 @@ func _try_builds() -> void:
 				going = run.finish_pull(sim.past_mark, roundi(sim.pot), lost, sim.distance_feet())
 				sim.release()
 			won += int(going == RunState.Result.WON)
-		print("%-14s wins %d%%" % [id, won * 100 / RUNS])
+		print("%-14s wins %d%%" % [id if id else "(no favorite)", won * 100 / RUNS])
 
 
 ## The same three pulls with nothing on, then with one part each.
