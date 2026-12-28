@@ -137,7 +137,7 @@ func _show_prompt(sim: PullSim) -> void:
 		elif sim.nose() > 0.6 and sim.pitch_v > 0.0:
 			words = "Let go before the back hits the dirt"
 		elif sim.nose() < 0.35 and sim.power < 0.5:
-			words = "Gas! Keep the nose up"
+			words = "Hold the gas longer. Get the nose up"
 	_prompt.text = words
 
 
