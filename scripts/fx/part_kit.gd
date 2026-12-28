@@ -308,6 +308,25 @@ func _part_duct_tape(count: int) -> void:
 		strip.rotation = Vector3(0, 0, (i % 3 - 1) * 0.1)
 
 
+## A big red and silver horseshoe held out over the nose, humming.
+func _part_magnet(count: int) -> void:
+	var s := _grow(count)
+	var red := _paint("e0241a", 0.35, 0.3)
+	var at := Vector3(0, 1.65, NOSE_Z - 0.1)
+	var last := Vector3.ZERO
+	for i in 9:
+		var turn := PI * i / 8.0
+		var here := at + Vector3(cos(turn) * 0.55, 0, sin(turn) * 0.55) * s
+		if i > 0:
+			_tube(last, here, 0.15 * s, red)
+		last = here
+	for side: float in [-1.0, 1.0]:
+		var end := at + Vector3(side * 0.55 * s, 0, 0)
+		_tube(end, end + Vector3(0, 0, -0.45 * s), 0.15 * s, red)
+		_tube(end + Vector3(0, 0, -0.45 * s), end + Vector3(0, 0, -0.75 * s), 0.16 * s, _chrome())
+	_tube(Vector3(0, 0.9, NOSE_Z + 0.35), at + Vector3(0, 0, 0.55 * s), 0.08, _iron())
+
+
 func _part_grease(_count: int) -> void:
 	var at := Vector3(-0.7, 0.55, 0.55)
 	_tube(at, at + Vector3(0, 0.55, 0), 0.22, _paint("2f8f46", 0.4, 0.2))

@@ -146,6 +146,65 @@ func wreck(tractor: TractorView, rear_color := Color("c4271c")) -> void:
 	tractor.slump()
 
 
+## Thick black smoke across the track, to be half seen through, for `seconds`.
+func smoke_screen(at: Vector3, width := 8.0, seconds := 3.0) -> void:
+	var smoke := Puffs.stream(self, at + Vector3(0, 0.9, 0), 2.1, int(width * 7.0), 1.6,
+			Puffs.ramp([Color(0.07, 0.06, 0.06, 0.62), Color(0.12, 0.11, 0.11, 0.5), Color(0.25, 0.25, 0.25, 0.0)]),
+			Vector3.UP, 1.0)
+	smoke.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	smoke.emission_box_extents = Vector3(width / 2.0, 0.7, 0.9)
+	smoke.spread = 40.0
+	# Already there when it first shows.
+	smoke.preprocess = 0.6
+	smoke.emitting = true
+	sound("groan", 0.25, 0.7)
+	after(seconds, func() -> void: smoke.emitting = false)
+	after(seconds + 1.8, smoke.queue_free)
+
+
+## Lobs a model in an arc to its spot, where it lands with a thump. The node may already be
+## in the scene or not; it stays at `to` afterwards. Positions are in the world.
+func thrown(node: Node3D, from: Vector3, to: Vector3, seconds := 0.8) -> void:
+	if not node.is_inside_tree():
+		add_child(node)
+	var rest := node.rotation
+	node.global_position = from
+	var tween := node.create_tween()
+	tween.tween_method(func(t: float) -> void:
+			node.global_position = from.lerp(to, t) + Vector3.UP * sin(PI * t) * 3.5
+			node.rotation = rest + Vector3(TAU * t, 0, TAU * t * 0.5), 0.0, 1.0, seconds)
+	tween.tween_callback(func() -> void:
+			node.rotation = rest
+			kick(0.12)
+			sound("thud", 0.8, randf_range(0.8, 1.1))
+			Puffs.burst(self, to + Vector3(0, 0.2, 0), 1.1, 12, 2.5, 0.6, _dust()))
+
+
+## Water hitting a hot engine.
+func steam(at: Vector3) -> void:
+	sound("spin", 0.5, 2.0)
+	Puffs.burst(self, at, 0.9, 26, 4.0, 0.9,
+			Puffs.ramp([Color(1, 1, 1, 0.9), Color(0.92, 0.95, 1.0, 0.6), Color(1, 1, 1, 0.0)]), -2.0)
+	after(0.45, func() -> void: _players_stop("spin"))
+
+
+## The jets light: a bang of blue and orange fire.
+func jets_lit(at: Vector3) -> void:
+	kick(0.6)
+	flash(Color("9fd4ff"), 0.35)
+	sound("boom", 0.6, 1.6)
+	sound("roar", 0.4)
+	Puffs.burst(self, at, 0.8, 30, 9.0, 0.4,
+			Puffs.ramp([Color(0.85, 0.95, 1.0), Color(0.3, 0.6, 1.0, 0.8), Color(1.0, 0.4, 0.1, 0.0)]), 0.0, true)
+	Puffs.burst(self, at, 1.2, 16, 5.0, 0.5, Puffs.fire(), 0.0)
+
+
+func _players_stop(name: String) -> void:
+	for player in _players:
+		if player.stream == _streams.get(name):
+			player.stop()
+
+
 ## Money kept. Bigger sums throw more coins.
 func bank(at: Vector3, amount: int) -> void:
 	var big := clampf(amount / 4000.0, 0.15, 1.0)
