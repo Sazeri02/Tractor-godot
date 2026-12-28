@@ -5,14 +5,14 @@ extends RefCounted
 const PATH := "user://garage.cfg"
 const PAINTS: Array[Color] = [Color("c4271c"), Color("e2a312"), Color("22b8b0"), Color("1c5ea8"), Color("ecdfbf")]
 const NAME_LENGTH := 16
-## Each upgrade: [property, name in the shop, what it does, name in tuning.cfg].
+## Each upgrade: [property, name in the shop, what it does, name in tuning.cfg, price per level].
+## The engine gains the most distance, so it costs the most. Tires gain the least.
 const UPGRADES: Array[Array] = [
-	["engine", "ENGINE", "More pull from the engine.", "engine_power"],
-	["grip", "TIRES", "Bites harder, spins later.", "tire_grip"],
-	["cooling", "COOLING", "Boost longer before it overheats.", "cooling"],
+	["engine", "ENGINE", "More pull from the engine.", "engine_power", [200, 400, 650]],
+	["grip", "TIRES", "Bites harder, spins later.", "tire_grip", [100, 200, 350]],
+	["cooling", "COOLING", "Boost longer before it overheats.", "cooling", [150, 300, 500]],
 ]
 const MAX_LEVEL := 3
-const PRICES: Array[int] = [150, 300, 500]
 ## How much each level adds.
 const STEP := 0.05
 
@@ -41,7 +41,10 @@ func apply(tuning: Tuning) -> void:
 ## What the next level costs, or 0 when there is none left.
 func price(upgrade: String) -> int:
 	var level: int = get(upgrade)
-	return PRICES[level] if level < MAX_LEVEL else 0
+	for row in UPGRADES:
+		if row[0] == upgrade and level < MAX_LEVEL:
+			return row[4][level]
+	return 0
 
 
 func buy(upgrade: String) -> bool:
