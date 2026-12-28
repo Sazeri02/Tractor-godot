@@ -33,6 +33,8 @@ var _spinning_for := 0.0
 
 
 func setup(tuning: Tuning) -> void:
+	# The display keeps running while the game is paused, so it can be resumed.
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_full_pull = tuning.num("contest", "full_pull_feet")
 	_best_slip = tuning.num("tires", "best_wheelspin")
 	_build()
@@ -68,6 +70,11 @@ func show_sim(sim: PullSim, best_feet: float, delta: float) -> void:
 
 func show_paused(paused: bool) -> void:
 	_pause.visible = paused
+
+
+func _set_paused(paused: bool) -> void:
+	get_tree().paused = paused
+	show_paused(paused)
 
 
 func _show_prompt(sim: PullSim) -> void:
@@ -146,7 +153,12 @@ func _build() -> void:
 	var goal := PanelContainer.new()
 	goal.add_theme_stylebox_override("panel", HudStyle.slant())
 	goal.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	goal.add_child(HudStyle.label(20, "%d ft" % int(_full_pull)))
+	var goal_row := HBoxContainer.new()
+	var goal_flag := Flag.new()
+	goal_flag.custom_minimum_size = Vector2(26, 26)
+	goal_row.add_child(goal_flag)
+	goal_row.add_child(HudStyle.label(20, "%d ft" % int(_full_pull)))
+	goal.add_child(goal_row)
 	line.add_child(goal)
 	top.add_child(line)
 
@@ -200,10 +212,25 @@ func _build() -> void:
 	for node: Control in [_result_title, _result_distance, _result_advice, again]:
 		words.add_child(node)
 
+	var pause_button := PauseButton.new()
+	root.add_child(pause_button)
+	pause_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	pause_button.offset_left = -76
+	pause_button.offset_right = -14
+	pause_button.offset_top = 14
+	pause_button.offset_bottom = 76
+	pause_button.pressed.connect(func() -> void: _set_paused(true))
+
+	_pause.mouse_filter = Control.MOUSE_FILTER_STOP
+	_pause.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.pressed:
+			_set_paused(false))
 	root.add_child(_pause)
-	_pause.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_pause.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_pause.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_pause.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_pause.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var shade := StyleBoxFlat.new()
+	shade.bg_color = Color(0.05, 0.05, 0.08, 0.6)
+	_pause.add_theme_stylebox_override("normal", shade)
 	_pause.hide()
 
 
@@ -231,12 +258,27 @@ class Flag:
 	extends Control
 
 	func _init() -> void:
-		custom_minimum_size = Vector2(42, 40)
+		custom_minimum_size = Vector2(46, 44)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
+		var fit := custom_minimum_size.x / 46.0
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2(fit, fit))
 		draw_line(Vector2(4, 4), Vector2(0, 44), HudStyle.INK, 3.0, true)
 		for i in 4:
 			for j in 3:
 				var corner := Vector2(8 + i * 8 - j * 1.5, 5 + j * 8 + i * 1.2)
 				draw_rect(Rect2(corner, Vector2(8, 8)), HudStyle.INK if (i + j) % 2 == 0 else Color(0.3, 0.3, 0.32))
+
+
+## The round pause button, top right.
+class PauseButton:
+	extends BaseButton
+
+	func _init() -> void:
+		focus_mode = Control.FOCUS_NONE
+
+	func _draw() -> void:
+		draw_circle(size / 2.0, size.x / 2.0, HudStyle.DARK, true, -1.0, true)
+		for x: float in [-11.0, 4.0]:
+			draw_rect(Rect2(size.x / 2.0 + x, size.y / 2.0 - 13.0, 7.0, 26.0), HudStyle.INK)

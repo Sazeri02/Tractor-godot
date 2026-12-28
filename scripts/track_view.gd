@@ -73,21 +73,24 @@ func set_dusk(dusk: bool) -> void:
 	var world := get_parent().get_node("WorldEnvironment") as WorldEnvironment
 	var environment := world.environment
 	var sky := environment.sky.sky_material as ProceduralSkyMaterial
-	sky.sky_top_color = Color("2c3566") if dusk else Color("5b9be0")
-	sky.sky_horizon_color = Color("d08a86") if dusk else Color("bfdcf2")
+	sky.sky_top_color = Color("333e78") if dusk else Color("5b9be0")
+	sky.sky_horizon_color = Color("b98a9e") if dusk else Color("bfdcf2")
 	sky.ground_horizon_color = sky.sky_horizon_color
 	sky.ground_bottom_color = Color("2b2a33") if dusk else Color("6d7a48")
 	sky.sky_curve = 0.09
-	environment.ambient_light_color = Color("8c8ad0") if dusk else Color("c3d2ee")
-	environment.ambient_light_energy = 0.72 if dusk else 0.45
+	environment.ambient_light_color = Color("9a9ee0") if dusk else Color("c3d2ee")
+	environment.ambient_light_energy = 0.8 if dusk else 0.45
 	environment.fog_light_color = sky.sky_horizon_color
 	var sun := get_parent().get_node("Sun") as DirectionalLight3D
 	sun.rotation_degrees = Vector3(-24, 62, 0) if dusk else Vector3(-44, 55, 0)
-	sun.light_color = Color("ffc08a") if dusk else Color("fff0d6")
-	sun.light_energy = 0.55 if dusk else 0.72
+	sun.light_color = Color("ffc9a0") if dusk else Color("fff0d6")
+	sun.light_energy = 0.5 if dusk else 0.72
+	_material.set_shader_parameter("lamps", 1.0 if dusk else 0.0)
 	for node in _dusk_only:
 		node.visible = dusk
-	Art.material("lamp_white").set_shader_parameter("glow", Color("ffdf9a") if dusk else Color.BLACK)
+	var lamp := Art.material("lamp_white")
+	lamp.set_shader_parameter("color", Color("332a1c") if dusk else Color("fff3cf"))
+	lamp.set_shader_parameter("glow", Color("ffd27a") if dusk else Color.BLACK)
 	var cloud := Art.material("cloud")
 	cloud.set_shader_parameter("color", Color.BLACK)
 	cloud.set_shader_parameter("glow", Color("6a6396") if dusk else Color("f2f6fc"))
@@ -168,8 +171,8 @@ func _build_farm() -> void:
 		lines.append(_spot(Vector3(70 + (i % 2) * 6, 0, 60 - i * 40), PI, 1.3))
 		lines.append(_spot(Vector3(-120 + i * 36, 0, -205 - (i % 2) * 8), PI / 2.0, 1.4))
 	Art.scatter(self, "Treeline", lines)
-	for z2: float in [14.0, -22.0, -58.0, -94.0]:
-		_dusk_only.append(Art.place(self, "Lights", Vector3(-16.5, 0, z2 - 5.0), 0.0, 1.0, false))
+	for z2: float in [8.0, -16.0, -40.0, -64.0, -88.0]:
+		_dusk_only.append(Art.place(self, "Lights", Vector3(-10.6, 0, z2), 0.0, 0.56, false))
 
 
 func _build_sky_things() -> void:
