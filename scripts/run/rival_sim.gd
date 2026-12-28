@@ -19,6 +19,8 @@ var out := false
 var wrecked := false
 var stunned := 0.0
 var habit: RivalHabit
+## 1 is an ordinary tractor.
+var size := 1.0
 ## Seconds between attacks, and how well it steers, 0 to 1.
 var wait := 2.5
 var aim := 0.7
@@ -45,6 +47,7 @@ func _init(tuning: Tuning, number: int, pull_data: Dictionary, against: RunSim) 
 	aim = pull_data.get("aim", 0.7)
 	full_health = pull_data.get("health", 4.0)
 	health = full_health
+	size = pull_data.get("size", 1.0)
 	habit = RivalHabit.make(pull_data.get("trick", ""))
 	for item in player.items:
 		add_item(item.kind, item.x, item.lane, item.half)

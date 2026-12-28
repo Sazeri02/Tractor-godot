@@ -9,6 +9,7 @@ extends RefCounted
 ## cruise        metres each second they like to go
 ## mix           chance of cash, water, bales, car and mud at each spot on the track
 ## dusk          pulled under the lights
+## size          1 is an ordinary tractor; RivalLook draws the champion this much bigger
 
 const ALL: Array[Dictionary] = [
 	{"name": "RUSTY NAIL", "number": 3, "color": "9a6a3a", "mark": 100.0, "health": 3.0, "wait": 3.6, "aim": 0.6, "cruise": 5.6,
@@ -26,6 +27,6 @@ const ALL: Array[Dictionary] = [
 	{"name": "THE DEACON", "number": 7, "color": "1b1b20", "mark": 370.0, "health": 9.0, "wait": 1.8, "aim": 1.0, "cruise": 9.6,
 			"trick": "block", "dusk": true, "warns": "Swerves in front of you and stays there.", "mix": {"bales": 0.5, "car": 0.3, "water": 0.45}},
 	{"name": "BIG BERTHA", "number": 1, "color": "5a3d8f", "mark": 440.0, "health": 14.0, "wait": 1.2, "aim": 1.0, "cruise": 10.5,
-			"trick": "champion", "dusk": true, "warns": "The champion. Rams, blocks and throws junk.",
+			"trick": "champion", "size": 1.5, "dusk": true, "warns": "The champion. Rams, blocks and throws junk.",
 			"mix": {"bales": 0.4, "car": 0.35, "mud": 0.15, "water": 0.5}},
 ]

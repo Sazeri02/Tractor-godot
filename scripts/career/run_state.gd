@@ -98,9 +98,9 @@ func buy_gold() -> void:
 		gold = ""
 
 
-## Call when a second-wind part saves the engine, so that it is used up.
-func use_second_wind() -> void:
-	if parts.has("duct_tape"):
+## Call after a pull with how many blow-ups were survived. Each one uses up a part.
+func used_second_winds(count: int) -> void:
+	for i in count:
 		parts.erase("duct_tape")
 
 
