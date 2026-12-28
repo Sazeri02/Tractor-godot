@@ -84,8 +84,10 @@ func _build() -> void:
 	list.add_child(cards)
 	for i in _run.offer.size():
 		var part: Dictionary = Parts.ALL[_run.offer[i]]
-		var card := _card("%d.  %s\n\n%s" % [i + 1, part.name, part.does], HudStyle.INK)
-		card.custom_minimum_size = Vector2(0, 110 if tall else 190)
+		var mate := Parts.works_with(_run.offer[i], _run.parts)
+		var card := _card("", HudStyle.TEAL if mate != "" else HudStyle.INK)
+		card.custom_minimum_size = Vector2(0, 130 if tall else 210)
+		_fill(card, "%d.  %s" % [i + 1, part.name], part, mate)
 		card.pressed.connect(_choose.bind(i))
 		cards.add_child(card)
 	if _run.offer.is_empty():
@@ -102,7 +104,8 @@ func _build() -> void:
 	_add_buy(shop, "NEW CARDS (N)  $%d" % RunState.REROLL_PRICE, _run.can_reroll(), _run.reroll)
 	if _run.gold != "":
 		var part: Dictionary = Parts.ALL[_run.gold]
-		_add_buy(shop, "%s (G)  $%d\n%s" % [part.name, RunState.GOLD_PRICE, part.does], _run.can_buy_gold(), _run.buy_gold)
+		_add_buy(shop, "%s (G)  $%d\n%s. %s" % [part.name, RunState.GOLD_PRICE, part.good.trim_suffix("."),
+				part.bad], _run.can_buy_gold(), _run.buy_gold)
 
 	if not _run.parts.is_empty():
 		var names: PackedStringArray = []
@@ -120,6 +123,20 @@ func _add_buy(row: BoxContainer, words: String, enabled: bool, action: Callable)
 	button.disabled = not enabled
 	button.pressed.connect(_spend.bind(action))
 	row.add_child(button)
+
+
+## The card's words: name, what is good in green, what it costs you in red.
+static func _fill(card: Button, title: String, part: Dictionary, mate: String) -> void:
+	var words := VBoxContainer.new()
+	words.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
+	words.alignment = BoxContainer.ALIGNMENT_CENTER
+	words.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	words.add_child(_line(title, 21, HudStyle.INK))
+	words.add_child(_line(part.good, 18, HudStyle.GOOD.lightened(0.3)))
+	words.add_child(_line(part.bad, 18, HudStyle.BAD.lightened(0.3)))
+	if mate != "":
+		words.add_child(_line("WORKS WITH " + mate, 15, HudStyle.TEAL))
+	card.add_child(words)
 
 
 static func _line(text: String, size: int, color: Color) -> Label:

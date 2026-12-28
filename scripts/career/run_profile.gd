@@ -9,6 +9,9 @@ var runs := 0
 var wins := 0
 ## Most rivals beaten in one run.
 var best := 0
+## Most money earned in one run, and whether the last one set it.
+var best_earned := 0
+var new_best := false
 var unlocked := 0
 var tractor := "rooster"
 
@@ -34,7 +37,9 @@ func new_run(run_seed := 0) -> RunState:
 
 
 ## Records a finished run and returns what it opened, or "" when everything is open.
-func record(beaten: int, won: bool) -> String:
+func record(beaten: int, won: bool, earned := 0) -> String:
+	new_best = earned > best_earned
+	best_earned = maxi(best_earned, earned)
 	runs += 1
 	wins += 1 if won else 0
 	best = maxi(best, beaten)
@@ -48,7 +53,7 @@ func record(beaten: int, won: bool) -> String:
 
 func save(path := PATH) -> void:
 	var file := ConfigFile.new()
-	for key: String in ["runs", "wins", "best", "unlocked", "tractor"]:
+	for key: String in ["runs", "wins", "best", "best_earned", "unlocked", "tractor"]:
 		file.set_value("career", key, get(key))
 	file.save(path)
 
@@ -60,6 +65,7 @@ func load_saved(path := PATH) -> void:
 	runs = file.get_value("career", "runs", 0)
 	wins = file.get_value("career", "wins", 0)
 	best = file.get_value("career", "best", 0)
+	best_earned = file.get_value("career", "best_earned", 0)
 	unlocked = clampi(file.get_value("career", "unlocked", 0), 0, Parts.UNLOCKS.size())
 	tractor = str(file.get_value("career", "tractor", "rooster"))
 	if not tractors().has(tractor):

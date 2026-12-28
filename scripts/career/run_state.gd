@@ -21,6 +21,8 @@ var round_index := 0
 var cash := 0
 ## Everything kept in this run, spent or not. This is the score.
 var earned := 0
+## How far short of the rival's mark the last pull was, in feet. 0 when it got past.
+var short_by := 0.0
 var damage := 0
 ## The three free parts on offer, one of which can be taken before this pull.
 var offer: Array[String] = []
@@ -104,7 +106,8 @@ func used_second_winds(count: int) -> void:
 
 ## Call once when a pull ends. A blown engine earns nothing and adds damage. Not getting past
 ## the rival's mark ends the run.
-func finish_pull(past_mark: bool, banked: int, blown: bool) -> Result:
+func finish_pull(past_mark: bool, banked: int, blown: bool, feet := -1.0) -> Result:
+	short_by = maxf(rival().mark - feet, 0.0) if not past_mark and feet >= 0.0 else 0.0
 	if blown:
 		damage = mini(damage + 1, MAX_DAMAGE)
 	else:
