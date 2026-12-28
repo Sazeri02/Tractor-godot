@@ -16,6 +16,13 @@ const PRIZES: Array[int] = [500, 300, 200, 120, 80, 50]
 const REPAIR := 100
 
 
+## Where each rival's best pull so far ended, nearest first, as [name, feet].
+static func marks(rounds: int) -> Array:
+	var rows := standings("", 0.0, rounds).filter(func(row: Array) -> bool: return not row[2])
+	rows.reverse()
+	return rows.map(func(row: Array) -> Array: return [row[0], row[1]])
+
+
 ## Names and best distances once `rounds` rounds are in, furthest first.
 ## Each row is [name, feet, is the player]. On a tie the player goes ahead.
 static func standings(player: String, best: float, rounds: int) -> Array[Array]:

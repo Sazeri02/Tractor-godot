@@ -12,13 +12,16 @@ The last ten feet are the final stretch before the sled stops the tractor, where
 - Overheating earlier in the pull costs power for a few seconds. Overheating here blows the engine (`Ending.BLOWN`): the run ends, the distance counts, and the garage charges a repair.
 - Before adding a feature, ask what it does for the last ten feet.
 
-## The three things a player does
-Each one should be learnable in a single run, and they pull against each other.
-1. **Steer** to stay on the winding line of dark, damp dirt. Pale dirt is slick and the wheels spin.
-2. **Boost** for much more power. It heats the engine, and lifts the front wheels, so there is no steering until they come down. Boost where the line runs straight.
-3. **Ease off** when the wheels spin, before they dig a hole.
+## The moments of a pull
+Something good or scary should happen every few seconds, and each one feeds the finish. The controls stay at gas, steer and boost.
 
-Arriving in the last ten feet with a cool engine is what separates a good driver from a decent one.
+1. **Launch.** Hold the gas to rev and let go in the green. A perfect launch throws the tractor forward and gives two boosts instead of one. Holding on forever launches by itself, badly, so nobody gets stuck.
+2. **Streak.** Staying on the winding line of dark, damp dirt builds a streak and fills the next boost, faster and faster. Drifting onto the pale dirt breaks it.
+3. **Boost.** Each press spends one boost, and up to three can be in hand. The bar fills while Space is held: let go in the green for a big shove and a cooler engine, too soon for little, too late for a hot one. It is the same bar as the launch, so learning one teaches the other. Boosting lifts the front wheels, and there is no steering until they come down.
+4. **Rivals.** Every rival's best distance is a line across the track, and so is your own.
+5. **The last ten feet.** Boosts in hand are what buy the last feet. A player who arrives with none gets one, so everybody has the choice.
+
+After a pull, the next press of the gas starts another. T rewinds and is ready in under a second.
 
 ## Stack
 - Godot 4.8 stable, Compatibility renderer. Thomas plays in the web browser, and Godot's browser builds only support that renderer.
@@ -55,7 +58,7 @@ Arriving in the last ten feet with a cool engine is what separates a good driver
 
 ## How the pull is built
 - `PullSim` is the whole run as plain numbers, with no graphics. It moves only through `step(controls)`, 120 times a second, and uses no randomness.
-- Thomas found the first controls (sticky lever and clutch key) unplayable, and the one-button version boring (2026-12-28). Now: up or W for gas, left and right to steer, Space to boost. Space alone is plain gas, so nobody gets stuck. The clutch works itself and the engine cannot stall.
+- Thomas found the first controls (sticky lever and clutch key) unplayable, and the one-button version boring (2026-12-28). Now: up or W for gas, left and right to steer, Space to boost. Space alone is plain gas. The clutch works itself and the engine cannot stall.
 - `Track` is a grid of dirt quality and digging. The good line is made from a seed, and each pull of the fair has its own (`TRACK_SEEDS` in `main.gd`).
 - `DriverControls` is what the driver is doing on one tick, packed into one number for recording. `PerfectDriver` returns the same thing.
 - Slow motion only changes how often `main.gd` steps the simulation, so it never affects a recording.
@@ -72,17 +75,17 @@ Arriving in the last ten feet with a cool engine is what separates a good driver
 
 | Driver | Distance |
 |---|---|
-| Holds gas and boost all the way | about 90 ft |
-| Holds the gas and nothing else | 190 ft |
-| Holds the gas and steers | 225 ft |
-| Beginner: steers, boosts, reacts slowly | 245 ft |
-| Decent: quicker, and minds the heat | 265 ft |
-| Good: quick, and saves the engine for the end | 295 ft |
-| Near-perfect | 300 ft |
+| Holds the gas and nothing else (or every key) | 170 ft |
+| Good launch, steers, never boosts | 180 ft |
+| Beginner: slow, and lets go of the boost at the wrong time | 240 ft |
+| Decent: some perfect boosts | 270 ft |
+| Good: mostly perfect boosts | 285 ft |
+| Near-perfect | 295 ft |
 
-A full pull takes about 20 seconds.
+A full pull takes about 15 seconds. The last few feet to 300 need a very good run or an upgrade.
 
 ## Commands
 - Checks: `godot --headless --path . -s tests/test_sim.gd`
 - Robot drivers: `godot --headless --path . -s tests/bots.gd` (add `-- --log` for second-by-second numbers)
+- Watch the robot drive the real game, also in the browser: start it with `-- --autopilot`.
 - Browser build: `tools/build_web.sh`, which writes `build/web/`. The playable page is a private Claude artifact holding those files. Update that artifact and do not make a new one. That page refuses `.pck` files, so the build stores the game data as text in `game-data.json`.

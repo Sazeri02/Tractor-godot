@@ -1,8 +1,8 @@
 class_name HeatBar
 extends Control
-## How hot the engine is. It fills while boosting, and flashes when it is close to too much.
+## How hot the engine is. It fills while boosting, and flashes when it is too much.
 
-const HOT := 0.75
+const HOT := PullSim.SWEET_TO
 
 var value := 0.0:
 	set(new_value):

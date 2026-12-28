@@ -14,14 +14,18 @@ signal boost_held(held: bool)
 const ENDINGS := {
 	PullSim.Ending.FULL_PULL: ["Full pull!", "You dragged it all 300 feet."],
 	PullSim.Ending.SPUN_OUT: ["Spun out", "The wheels dug a hole. Stay on the dark dirt, and ease off when the grip bar drops."],
-	PullSim.Ending.BOGGED_DOWN: ["Stopped", "The sled won. Arrive with a cool engine, so you can boost through the last ten feet."],
-	PullSim.Ending.BLOWN: ["Engine blown!", "The distance counts. Let go of the boost just before the heat bar is full."],
+	PullSim.Ending.BOGGED_DOWN: ["Stopped", "The sled won. Stay on the dark dirt to earn boosts, and save some for the last ten feet."],
+	PullSim.Ending.BLOWN: ["Engine blown!", "The distance counts. Let go of the boost while the bar is green."],
 }
 ## Wheelspin must stay high this long before the warning shows, so it does not flicker.
 const WARN_AFTER := 0.12
 ## Metres from the good line, and nose lift in radians, that are worth a word.
 const OFF_LINE := 1.1
 const WHEELS_UP := 0.08
+## How long the player is told to press the gas again after the launch.
+const LAUNCH_WORDS := 1.2
+## Everyone spins off the start line, so the first seconds are not worth a warning.
+const SPIN_ALLOWED := 2.5
 
 ## During a retake, RetakePanel shows the result instead.
 var practice := false
@@ -37,6 +41,8 @@ var _prompt := HudStyle.label(34)
 var _dial := RpmDial.new()
 var _grip := GripBar.new()
 var _heat := HeatBar.new()
+var _boosts := BoostCounter.new()
+var _timing := TimingMeter.new()
 var _last_ten := LastTenBanner.new()
 ## Buttons for thumbs, shown only on touch screens.
 var _thumbs: Array[HoldButton] = []
@@ -99,6 +105,9 @@ func show_sim(sim: PullSim, delta: float) -> void:
 	_grip.visible = running
 	_throttle.visible = running
 	_heat.visible = running
+	_boosts.visible = running
+	_boosts.show_boosts(sim.boosts, sim.streak_fill)
+	_show_timing(sim)
 	for thumb in _thumbs:
 		thumb.visible = running
 	_heat.value = sim.heat
@@ -107,7 +116,8 @@ func show_sim(sim: PullSim, delta: float) -> void:
 	_dial.rpm = sim.engine_rpm()
 	_grip.value = sim.grip_left() if pulling else 1.0
 	_throttle.value = sim.throttle
-	_spinning_for = _spinning_for + delta if pulling and sim.slip > _best_slip * 2.0 else 0.0
+	_spinning_for = _spinning_for + delta if pulling and sim.slip > _best_slip * 2.0 \
+			and sim.launched_for > SPIN_ALLOWED else 0.0
 	_show_prompt(sim)
 	if practice:
 		_result.hide()
@@ -119,6 +129,16 @@ func show_sim(sim: PullSim, delta: float) -> void:
 		_result.show()
 	elif sim.phase != PullSim.Phase.DONE:
 		_result.hide()
+
+
+## The same bar for both kinds of timing, so learning one teaches the other.
+func _show_timing(sim: PullSim) -> void:
+	var launching := sim.phase == PullSim.Phase.READY and not waiting
+	_timing.visible = launching or (sim.boosting and not waiting)
+	if launching:
+		_timing.show_value(sim.rev, PullSim.GREEN_FROM, PullSim.GREEN_TO, PullSim.REV_LIMIT)
+	elif sim.boosting:
+		_timing.show_value(sim.heat, PullSim.SWEET_FROM, PullSim.SWEET_TO, 1.0)
 
 
 func show_paused(paused: bool) -> void:
@@ -136,10 +156,13 @@ func _show_prompt(sim: PullSim) -> void:
 	var words := ""
 	var color := HudStyle.ACCENT
 	var gas_words := "Hold the throttle" if _touch else "Hold UP or W for gas"
+	var rev_words := "Hold the throttle to rev" if _touch else "Hold UP or W to rev"
 	var boost_words := "BOOST" if _touch else "SPACE"
 	var bad := HudStyle.BAD.lightened(0.25)
-	if waiting or sim.phase == PullSim.Phase.READY:
+	if waiting:
 		words = gas_words
+	elif sim.phase == PullSim.Phase.READY:
+		words = "Let go in the green!" if sim.rev > 0.0 else rev_words
 	elif sim.phase == PullSim.Phase.PULLING:
 		_boosted = _boosted or sim.boosting
 		var off_line := sim.track.line_at(sim.tractor_x + sim.tractor_v * 0.2) - sim.lane
@@ -147,20 +170,24 @@ func _show_prompt(sim: PullSim) -> void:
 			words = "ENGINE BLOWN!"
 			color = bad
 		elif sim.last_ten:
-			if sim.heat > HeatBar.HOT:
-				words = "It's going to blow!"
-				color = bad
+			if sim.boosting:
+				words = "Let go in the green!" if sim.heat <= PullSim.SWEET_TO else "LET GO! It's going to blow!"
+				color = HudStyle.ACCENT if sim.heat <= PullSim.SWEET_TO else bad
 			elif sim.overheated:
 				words = "Too hot to boost! Hang on"
 				color = bad
-			elif not sim.boosting:
-				words = "%s for a few more feet, or play it safe" % boost_words
+			elif sim.boosts > 0:
+				words = "%s now! Risk it for a few more feet" % boost_words
+			else:
+				words = "Hang on!"
 		elif sim.overheated:
 			words = "Overheated! Half power until it cools"
 			color = bad
-		elif sim.boosting and sim.heat > HeatBar.HOT:
-			words = "Too hot! Let go of %s" % boost_words
-			color = bad
+		elif sim.boosting:
+			words = "Let go in the green!" if sim.heat <= PullSim.SWEET_TO else "Too hot! Let go!"
+			color = HudStyle.ACCENT if sim.heat <= PullSim.SWEET_TO else bad
+		elif sim.launched_for < LAUNCH_WORDS:
+			words = "Now hold the gas!"
 		elif _spinning_for > WARN_AFTER:
 			words = "Wheels spinning! Ease off the gas"
 			color = bad
@@ -171,8 +198,8 @@ func _show_prompt(sim: PullSim) -> void:
 			color = HudStyle.INK
 		elif absf(off_line) > OFF_LINE:
 			words = "Steer to the dark dirt  >>" if off_line > 0.0 else "<<  Steer to the dark dirt"
-		elif not _boosted and sim.sled_x > 4.0:
-			words = "Hold %s to boost" % boost_words
+		elif not _boosted and sim.boosts > 0:
+			words = "Hold %s to boost, let go in the green" % boost_words
 	_prompt.text = words
 	_prompt.add_theme_color_override("font_color", color)
 
@@ -267,6 +294,18 @@ func _build() -> void:
 	_heat.offset_right = 396
 	_heat.offset_top = -152
 	_heat.offset_bottom = -86
+	root.add_child(_boosts)
+	_boosts.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	_boosts.offset_left = 196
+	_boosts.offset_right = 396
+	_boosts.offset_top = -230
+	_boosts.offset_bottom = -160
+	root.add_child(_timing)
+	_timing.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_timing.offset_left = -140
+	_timing.offset_right = 300
+	_timing.offset_top = -196
+	_timing.offset_bottom = -138
 	if _touch:
 		_build_thumbs(root)
 
@@ -361,8 +400,8 @@ func _build_thumbs(root: Control) -> void:
 		turn.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 		turn.offset_left = 14 + i * 142
 		turn.offset_right = turn.offset_left + 130
-		turn.offset_top = -330
-		turn.offset_bottom = -200
+		turn.offset_top = -374
+		turn.offset_bottom = -244
 	root.add_child(boost)
 	boost.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	boost.offset_left = -290

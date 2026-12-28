@@ -29,6 +29,7 @@ var _words := ""
 var _words_color := Color.WHITE
 var _words_age := 9.0
 var _words_size := 56
+var _last_ten := false
 var _flash := 0.0
 var _flash_color := Color.WHITE
 var _slam_age := -1.0
@@ -65,6 +66,7 @@ func show_sim(sim: PullSim, pull: Node, delta: float) -> void:
 		queue_redraw()
 		return
 	_tick = sim.tick
+	_last_ten = sim.last_ten
 
 	var launch := int(Feel.number(sim, "launch_grade"))
 	if launch != _launch and launch > 0:
@@ -229,12 +231,17 @@ func _draw() -> void:
 			draw_rect(Rect2(Vector2(inset, inset), size - Vector2(inset, inset) * 2.0),
 					Color(_flash_color, _flash * (0.5 - i * 0.075)), false, 10.0)
 	if _streak >= 1 and _slam_age < 0.0:
-		var tall := 26 + mini(_streak, 5) * 6
-		_text(font, "ON THE LINE  x%d" % _streak, 188.0, tall, HudStyle.TEAL)
+		var tall := 20 + mini(_streak, 5) * 3
+		# Just above the boosts, because this is what fills them.
+		var at := Vector2(200, size.y - 242)
+		var words := "ON THE LINE  x%d" % _streak
+		draw_string_outline(font, at, words, HORIZONTAL_ALIGNMENT_LEFT, -1, tall, 12, Color(0.08, 0.04, 0.02, 0.95))
+		draw_string(font, at, words, HORIZONTAL_ALIGNMENT_LEFT, -1, tall, HudStyle.TEAL)
 	if _words != "" and _words_age < 1.4:
 		var pop := 1.0 + 0.7 * exp(-14.0 * _words_age)
 		var fade := clampf((1.4 - _words_age) / 0.35, 0.0, 1.0)
-		_text(font, _words, size.y * 0.37, int(_words_size * pop), Color(_words_color, fade))
+		# The last ten feet have their own big words, so these move out of the way.
+		_text(font, _words, size.y * (0.53 if _last_ten else 0.37), int(_words_size * pop), Color(_words_color, fade))
 	for piece in _confetti:
 		draw_set_transform(piece.at, piece.turn)
 		draw_rect(Rect2(-6, -3, 12, 6), piece.color)
@@ -242,11 +249,11 @@ func _draw() -> void:
 	if slamming():
 		var drop := 1.0 + 2.2 * pow(clampf(1.0 - _slam_age / 0.18, 0.0, 1.0), 2.0)
 		var fade := clampf((SLAM_SECONDS - _slam_age) / 0.25, 0.0, 1.0)
-		draw_rect(Rect2(0, size.y * 0.3, size.x, size.y * 0.34), Color(0.06, 0.05, 0.08, 0.55 * fade))
-		_text(font, "%.1f ft" % _slam_feet, size.y * 0.52, int(130.0 * drop), Color(HudStyle.INK, fade))
+		draw_rect(Rect2(0, size.y * 0.28, size.x, size.y * 0.4), Color(0.06, 0.05, 0.08, 0.55 * fade))
+		_text(font, "%.1f ft" % _slam_feet, size.y * 0.5, int(130.0 * drop), Color(HudStyle.INK, fade))
 		if _slam_title != "" and _slam_age > 0.35:
 			var pop := 1.0 + 0.6 * exp(-12.0 * (_slam_age - 0.35))
-			_text(font, _slam_title, size.y * 0.61, int(56.0 * pop), Color(_slam_color, fade))
+			_text(font, _slam_title, size.y * 0.635, int(56.0 * pop), Color(_slam_color, fade))
 
 
 func _text(font: Font, words: String, y: float, tall: int, color: Color) -> void:

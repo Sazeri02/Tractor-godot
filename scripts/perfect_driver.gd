@@ -45,10 +45,12 @@ func next_steer(sim: PullSim) -> float:
 func wants_boost(sim: PullSim) -> bool:
 	if sim.boosting:
 		return sim.heat < LET_GO
-	if sim.boosts == 0 or sim.boost_held or sim.heat > 0.3 or sim.slip > _target * 1.3:
+	if sim.boosts == 0 or sim.boost_held or sim.overheated:
 		return false
 	if sim.last_ten:
-		return true
+		return sim.heat < 0.5
+	if sim.heat > 0.3 or sim.slip > _target * 1.3:
+		return false
 	var ahead := sim.track.line_at(sim.tractor_x + sim.tractor_v * BOOST_AHEAD)
 	return sim.boosts > KEEP and absf(ahead - sim.lane) < STRAIGHT_ENOUGH
 

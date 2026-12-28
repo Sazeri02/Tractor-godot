@@ -345,9 +345,10 @@ func _rev_up(gas: bool, dt: float) -> void:
 		shove = 1.0
 	elif rev >= GOOD_FROM and rev <= GOOD_TO:
 		launch_grade = Grade.GOOD
-		shove = 0.5
+		shove = 0.8
 	else:
 		launch_grade = Grade.EARLY if rev < GOOD_FROM else Grade.LATE
+		shove = 0.6
 
 
 func _push_now() -> float:
@@ -574,7 +575,7 @@ func _grip_curve(s: float) -> float:
 func _pressure_grip(quality: float) -> float:
 	var ideal := lerpf(8.0, 14.0, quality * 0.5 + 0.5)
 	var miss := log(_pressure / ideal)
-	return 1.0 - 0.25 * miss * miss
+	return 1.0 - 0.12 * miss * miss
 
 
 ## 1 while the tires hold, falling to 0 as they spin freely. For the grip bar.

@@ -65,6 +65,7 @@ func start_fair() -> void:
 	track.pull_finished.connect(_on_pull_finished)
 	track.next_requested.connect(_on_next_requested)
 	track.garage_requested.connect(show_garage, CONNECT_DEFERRED)
+	track.set_rivals(Fair.marks(_round), _setup.best_feet)
 	_place = track
 	add_child(track)
 
@@ -84,6 +85,7 @@ func _on_next_requested() -> void:
 	if _feet.size() < PULLS:
 		_round = _feet.size() + 1
 		_blown = false
+		_place.set_rivals(Fair.marks(_round), _setup.best_feet)
 		_place.start_pull(_round, PULLS)
 	elif not _results:
 		_place.hide_display()

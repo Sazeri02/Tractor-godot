@@ -10,7 +10,7 @@ const NAME_LENGTH := 16
 const UPGRADES: Array[Array] = [
 	["engine", "ENGINE", "More pull from the engine.", "engine_power", [200, 400, 650]],
 	["grip", "TIRES", "Bites harder, spins later.", "tire_grip", [100, 200, 350]],
-	["cooling", "COOLING", "Boost longer before it overheats.", "cooling", [150, 300, 500]],
+	["cooling", "COOLING", "More time in the green, cools faster.", "cooling", [150, 300, 500]],
 ]
 const MAX_LEVEL := 3
 ## How much each level adds.
