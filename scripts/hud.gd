@@ -194,7 +194,7 @@ func _build() -> void:
 	row.add_child(words_left)
 	sign_box.add_child(row)
 
-	_standing.position = Vector2(20, 92)
+	_standing.position = Vector2(20, 146)
 	_standing.add_theme_color_override("font_outline_color", Color(0.1, 0.06, 0.03, 0.95))
 	_standing.add_theme_constant_override("outline_size", 8)
 	root.add_child(_standing)
