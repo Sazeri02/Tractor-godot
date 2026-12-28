@@ -12,6 +12,9 @@ const ENDINGS := {
 	PullSim.Ending.SPUN_OUT: ["Spun out", "The wheels dug themselves in. Hold the nose up to put weight on them."],
 	PullSim.Ending.BOGGED_DOWN: ["Stopped", "The sled won. The higher you hold the nose, the harder you pull."],
 }
+## The first pull explains itself for this many feet.
+const HINTS_UNTIL := 120.0
+
 ## During a retake, RetakePanel shows the result instead.
 var practice := false
 ## The retake is frozen and waiting for the gas.
@@ -128,10 +131,10 @@ func _show_prompt(sim: PullSim) -> void:
 		_learned = true
 	elif sim.phase == PullSim.Phase.READY:
 		words = "%s for gas. It lifts the nose" % key
-	elif not _learned and not sim.last_ten:
+	elif not _learned and sim.distance_feet() < HINTS_UNTIL:
 		if sim.nose() > 0.85 or sim.scrub > 0.0:
 			words = "Too high! Let go"
-		elif sim.nose() + sim.pitch_v * 0.4 > 0.6:
+		elif sim.nose() > 0.6 and sim.pitch_v > 0.0:
 			words = "Let go before the back hits the dirt"
 		elif sim.nose() < 0.35 and sim.power < 0.5:
 			words = "Gas! Keep the nose up"
@@ -224,7 +227,7 @@ func _build() -> void:
 
 	var bottom := _stack(root, Control.PRESET_CENTER_BOTTOM, 520)
 	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	bottom.offset_bottom = -40
+	bottom.offset_bottom = -88
 	bottom.add_child(_prompt)
 	for node: Label in [_distance, _prompt, _pause, _percent, _gap]:
 		node.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
