@@ -62,13 +62,13 @@ void fragment() {
 	float quality = texture(data, vec2((along + wobble - data_start) / data_length, 0.5)).r;
 	float dug = texture(data, vec2((along - data_start) / data_length, 0.5)).g;
 
-	vec3 pale = vec3(0.70, 0.40, 0.26);
-	vec3 dark = vec3(0.43, 0.21, 0.14);
-	vec3 color = mix(pale, dark, smoothstep(0.12, 0.88, quality));
+	vec3 pale = vec3(0.76, 0.50, 0.31);
+	vec3 dark = vec3(0.29, 0.12, 0.09);
+	vec3 color = mix(pale, dark, smoothstep(0.28, 0.72, quality));
 	// Fade the detail far away so it does not shimmer.
 	float near = 1.0 - smoothstep(18.0, 60.0, length(VERTEX));
 	float chunk = pebbles(ground * 7.0) * near;
-	color *= 1.0 + chunk * 0.55 + (value_noise(ground * 1.6) - 0.5) * 0.22;
+	color *= 1.0 + chunk * 0.55 + (value_noise(ground * 1.6) - 0.5) * 0.1;
 
 	// Grooves raked along the track.
 	float groove = smoothstep(0.55, 0.9, value_noise(vec2(ground.x * 9.0, ground.y * 0.35)));

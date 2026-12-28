@@ -20,7 +20,7 @@ signal garage_requested
 const RESTART_PAUSE := 0.8
 const REWIND_SECONDS := 1.3
 ## The ghost drives in its own lane, so the two tractors never overlap.
-const GHOST_LANE := -2.9
+const GHOST_LANE := -5.0
 ## From the front corner the ghost shows beside the tractor. From the side it hides behind it.
 const RETAKE_VIEW := 1
 ## The evening final is seen from over the sled.
