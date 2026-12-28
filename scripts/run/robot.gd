@@ -35,7 +35,7 @@ static func decide(sim: RunSim, how := "good") -> Vector2:
 	var off := aim - sim.lane - sim.lane_v * 0.25
 	var way := 0.0 if absf(off) < 0.35 else signf(off)
 	var gas := 1.0
-	if sim.lift > RunSim.FALL and sim.pitch + sim.pitch_v * 0.3 > (0.5 if how == "careless" else 0.3):
+	if sim.stats.wheelie_bars <= 0.0 and sim.lift > RunSim.FALL and sim.pitch + sim.pitch_v * 0.3 > (0.5 if how == "careless" else 0.3):
 		gas = 0.0
 	match how:
 		"careless":
