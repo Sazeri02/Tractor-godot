@@ -237,11 +237,11 @@ func _draw() -> void:
 		var words := "ON THE LINE  x%d" % _streak
 		draw_string_outline(font, at, words, HORIZONTAL_ALIGNMENT_LEFT, -1, tall, 12, Color(0.08, 0.04, 0.02, 0.95))
 		draw_string(font, at, words, HORIZONTAL_ALIGNMENT_LEFT, -1, tall, HudStyle.TEAL)
-	if _words != "" and _words_age < 1.4:
-		var pop := 1.0 + 0.7 * exp(-14.0 * _words_age)
-		var fade := clampf((1.4 - _words_age) / 0.35, 0.0, 1.0)
+	if _words != "" and _words_age < 1.0:
+		var pop := 1.0 + 0.5 * exp(-14.0 * _words_age)
+		var fade := clampf((1.0 - _words_age) / 0.25, 0.0, 1.0)
 		# The last ten feet have their own big words, so these move out of the way.
-		_text(font, _words, size.y * (0.53 if _last_ten else 0.37), int(_words_size * pop), Color(_words_color, fade))
+		_text(font, _words, size.y * (0.53 if _last_ten else 0.31), int(_words_size * pop * 0.8), Color(_words_color, fade))
 	for piece in _confetti:
 		draw_set_transform(piece.at, piece.turn)
 		draw_rect(Rect2(-6, -3, 12, 6), piece.color)
