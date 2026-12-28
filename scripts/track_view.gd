@@ -103,23 +103,67 @@ func _build_bumps(track: Track) -> void:
 	_bumps.set_meta("shown", track.bumps)
 	for old in _bumps.get_children():
 		old.queue_free()
-	var packed := Shapes.paint(Color("a8633c"), 1.0)
-	var mud := Shapes.paint(Color("3d1f13"), 1.0)
 	for bump in track.bumps:
+		# One shape per bump, shared by both lanes.
+		var mesh := _bump_mesh(bump)
 		for lane: float in LANES:
-			# A mound of dirt, mostly buried. Holes are dark and nearly flat.
-			var shape := SphereMesh.new()
-			shape.radius = 1.0
-			shape.height = 2.0
-			shape.radial_segments = 18
-			shape.rings = 8
 			var node := MeshInstance3D.new()
-			node.mesh = shape
-			node.scale = Vector3(BUMP_WIDTH / 2.0, bump.y if bump.y > 0.0 else 0.025, bump.z * 1.1)
+			node.mesh = mesh
 			node.position = Vector3(lane, 0.0, -bump.x)
-			node.material_override = packed if bump.y > 0.0 else mud
-			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			node.material_override = _material
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			_bumps.add_child(node)
+
+
+## A ridge of clods, or a wet hole with dirt thrown up round it, in the track's own dirt.
+## Vertex colours lighten crests and darken feet and mud, so they read from far off.
+func _bump_mesh(bump: Vector3) -> ArrayMesh:
+	const ACROSS := 40
+	const ALONG := 12
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(bump.x * 100.0)
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Flat faces, like broken clay.
+	tool.set_smooth_group(-1)
+	var hole := bump.y <= 0.0
+	var points: Array[Vector3] = []
+	var shades: Array[Color] = []
+	for j in ALONG + 1:
+		for i in ACROSS + 1:
+			var u := i * 2.0 / ACROSS - 1.0
+			var v := j * 2.0 / ALONG - 1.0
+			var inner := i > 0 and i < ACROSS and j > 0 and j < ALONG
+			var x := u * BUMP_WIDTH / 2.0 + (rng.randf_range(-0.04, 0.04) if inner else 0.0)
+			var z := v * bump.z * 1.25 + (rng.randf_range(-0.06, 0.06) if inner else 0.0)
+			var y := 0.0
+			var shade := 1.0
+			if hole:
+				var far := Vector2(u, v).length() + rng.randf_range(-0.08, 0.08)
+				var rim := maxf(0.0, 1.0 - absf(far - 0.82) / 0.2)
+				y = rim * rng.randf_range(0.05, 0.13) + 0.012
+				shade = lerpf(0.3, 1.0, smoothstep(0.55, 0.8, far)) + rim * 0.25
+			else:
+				var rise := 0.5 + 0.5 * cos(PI * clampf(v * 1.25, -1.0, 1.0))
+				var ends := 1.0 - smoothstep(0.8, 1.0, absf(u))
+				y = bump.y * rise * ends * rng.randf_range(0.75, 1.3) + 0.008 * rise
+				# +v is the side facing the tractor as it comes.
+				shade = 0.85 + 0.45 * rise
+				if v > 0.3:
+					shade *= 0.62
+			if not inner:
+				y = 0.0
+				shade = 1.0
+			points.append(Vector3(x, y, z))
+			shades.append(Color(shade, shade, shade))
+	for j in ALONG:
+		for i in ACROSS:
+			var a := j * (ACROSS + 1) + i
+			for k: int in [a, a + 1, a + ACROSS + 2, a, a + ACROSS + 2, a + ACROSS + 1]:
+				tool.set_color(shades[k])
+				tool.add_vertex(points[k])
+	tool.generate_normals()
+	return tool.commit()
 
 
 ## Only the rows the tractor has touched since the last frame can have changed.
@@ -162,8 +206,8 @@ func set_dusk(dusk: bool) -> void:
 	environment.fog_light_color = sky.sky_horizon_color
 	var sun := get_parent().get_node("Sun") as DirectionalLight3D
 	sun.rotation_degrees = Vector3(-24, 62, 0) if dusk else Vector3(-44, 55, 0)
-	sun.light_color = Color("ffc9a0") if dusk else Color("fff0d6")
-	sun.light_energy = 0.5 if dusk else 0.72
+	sun.light_color = Color("ffc9a0") if dusk else Color("ffe3b8")
+	sun.light_energy = 0.5 if dusk else 0.78
 	_material.set_shader_parameter("lamps", 1.0 if dusk else 0.0)
 	for node in _dusk_only:
 		node.visible = dusk

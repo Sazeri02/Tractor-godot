@@ -95,6 +95,8 @@ void fragment() {
 	float bars = 0.78 + 0.42 * step(0.5, fract(along * 2.6 + across * 1.8));
 	color = mix(color, vec3(0.21, 0.085, 0.05) * bars * (1.0 + chunk), churn * 0.9);
 
+	// The ridges and holes carry their own light and dark (TrackView._bump_mesh).
+	color *= COLOR.rgb;
 	ALBEDO = color;
 	float pool = 0.5 + 0.5 * cos((world.z - 8.0) * 6.2831853 / 24.0);
 	float reach = 1.0 - smoothstep(2.0, 14.0, abs(world.x + 5.0));

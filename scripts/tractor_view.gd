@@ -193,20 +193,36 @@ func _build_dirt_spray(side: float) -> CPUParticles3D:
 	return spray
 
 
+## A soft round puff that faces the camera, so smoke and dust do not look like balls.
+func _puff(size: float, lit: bool) -> QuadMesh:
+	var soft := Gradient.new()
+	soft.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+	soft.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0.65), Color(1, 1, 1, 0)])
+	var texture := GradientTexture2D.new()
+	texture.gradient = soft
+	texture.fill = GradientTexture2D.FILL_RADIAL
+	texture.fill_from = Vector2(0.5, 0.5)
+	texture.fill_to = Vector2(1.0, 0.5)
+	texture.width = 64
+	texture.height = 64
+	var material := StandardMaterial3D.new()
+	material.albedo_texture = texture
+	material.vertex_color_use_as_albedo = true
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	material.billboard_keep_scale = true
+	if not lit:
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var quad := QuadMesh.new()
+	quad.size = Vector2(size, size)
+	quad.material = material
+	return quad
+
+
 ## A one-off ring of dust, bigger than the trail so it reads from behind.
 func _build_slam(z: float) -> CPUParticles3D:
 	var slam := CPUParticles3D.new()
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var puff := SphereMesh.new()
-	puff.radius = 0.24
-	puff.height = 0.4
-	puff.radial_segments = 7
-	puff.rings = 4
-	puff.material = material
-	slam.mesh = puff
+	slam.mesh = _puff(0.9, false)
 	slam.position = Vector3(0, 0.15, z)
 	slam.emitting = false
 	slam.one_shot = true
@@ -232,18 +248,7 @@ func _build_slam(z: float) -> CPUParticles3D:
 ## A low cloud of clay dust thrown up behind the rear wheels.
 func _build_dust() -> void:
 	_dust = CPUParticles3D.new()
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color.WHITE
-	material.vertex_color_use_as_albedo = true
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var puff := SphereMesh.new()
-	puff.radius = 0.22
-	puff.height = 0.4
-	puff.radial_segments = 7
-	puff.rings = 4
-	puff.material = material
-	_dust.mesh = puff
+	_dust.mesh = _puff(0.8, false)
 	_dust.position = Vector3(0, 0.25, 0.7)
 	_dust.amount = 36
 	_dust.lifetime = 1.6
@@ -273,20 +278,9 @@ func _build_dust() -> void:
 ## Round grey puffs from the stack.
 func _build_smoke() -> void:
 	_smoke = CPUParticles3D.new()
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color.WHITE
-	material.vertex_color_use_as_albedo = true
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.roughness = 1.0
-	var puff := SphereMesh.new()
-	puff.radius = 0.1
-	puff.height = 0.2
-	puff.radial_segments = 7
-	puff.rings = 4
-	puff.material = material
-	_smoke.mesh = puff
+	_smoke.mesh = _puff(0.34, true)
 	_smoke.position = Vector3(0.38, 1.7, -1.62)
-	_smoke.amount = 30
+	_smoke.amount = 60
 	_smoke.lifetime = 1.3
 	_smoke.local_coords = false
 	_smoke.direction = Vector3.UP
@@ -298,8 +292,8 @@ func _build_smoke() -> void:
 	growth.add_point(Vector2(1, 2.4))
 	_smoke.scale_amount_curve = growth
 	var fade := Gradient.new()
-	fade.set_color(0, Color(0.36, 0.37, 0.4, 0.95))
-	fade.set_color(1, Color(0.66, 0.68, 0.72, 0.0))
+	fade.set_color(0, Color(0.3, 0.29, 0.29, 0.7))
+	fade.set_color(1, Color(0.6, 0.58, 0.56, 0.0))
 	_smoke.color_ramp = fade
 	_smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_body.add_child(_smoke)
