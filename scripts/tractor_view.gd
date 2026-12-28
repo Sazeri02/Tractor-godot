@@ -47,7 +47,7 @@ func _ready() -> void:
 	add_child(_body)
 	Art.place(_body, "TractorBody")
 	if with_driver:
-		Art.place(_body, "Driver", Vector3(0, -0.15, -0.4))
+		Art.place(_body, "Driver")
 	for side: float in [-1.0, 1.0]:
 		var end := "L" if side < 0.0 else "R"
 		_rear_wheels.append(Art.place(_body, "RearWheel" + end, Vector3(side * WHEEL_X, 0, 0)))

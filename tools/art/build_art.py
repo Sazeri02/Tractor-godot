@@ -221,25 +221,6 @@ def tractor_body():
     finish("TractorBody")
 
 
-def driver():
-    for s in (-1, 1):
-        beam("suit", (s * 0.13, 0.76, 0.06), (s * 0.17, 0.82, -0.36), 0.17, 0.17, 0.045)
-        beam("suit", (s * 0.17, 0.82, -0.36), (s * 0.19, 0.4, -0.55), 0.14, 0.14, 0.035)
-        box("black", (0.14, 0.1, 0.26), (s * 0.19, 0.38, -0.62), 0.03)
-        beam("suit", (s * 0.24, 1.27, 0.08), (s * 0.3, 1.04, -0.16), 0.13, 0.13, 0.035)
-        beam("suit", (s * 0.3, 1.04, -0.16), (s * 0.17, 1.17, -0.46), 0.11, 0.11, 0.03)
-        blob("glove", 0.072, (s * 0.165, 1.18, -0.49), 1, jitter=0.05)
-    hull([(x * w, y, z + dz) for x in (-1, 1) for y, w, z in ((0.7, 0.19, 0.08), (1.34, 0.25, 0.06))
-          for dz in (-0.14, 0.14)], "suit", 0.06)
-    cyl("glove", 0.065, (0, 1.3, 0.04), (0, 1.42, 0.02), 8)
-    blob("helmet", 0.21, (0, 1.57, -0.01), 2, jitter=0.0)
-    # Visor.
-    hull([(x, y, z) for x, z in ((-0.17, -0.13), (-0.09, -0.212), (0.09, -0.212), (0.17, -0.13))
-          for y in (1.54, 1.65)] + [(0, 1.56, -0.05), (0, 1.62, -0.05)], "visor")
-    finish("Driver")
-
-
-# ---------------------------------------------------------------- wheels
 def rim(radius, width, name_sides=16):
     for s in (-1, 1):
         face = s * width / 2
@@ -367,20 +348,6 @@ def bleacher():
     for i in range(8):
         box("steel_dark", (0.06, 0.95, 0.06), (-2.95, 2.45, -3.5 + i))
     finish("Bleacher")
-
-
-def person(index, shirt, cap):
-    for s in (-1, 1):
-        box("jeans", (0.34, 0.13, 0.13), (0.14, 0.07, s * 0.09), 0.025)
-        box("jeans", (0.12, 0.36, 0.12), (0.3, -0.13, s * 0.09), 0.025)
-        box("black", (0.2, 0.08, 0.12), (0.34, -0.33, s * 0.09), 0.02)
-        beam(shirt, (-0.02, 0.5, s * 0.21), (0.17, 0.17, s * 0.19), 0.09, 0.09, 0.02)
-    hull([(x, y, z * w) for z in (-1, 1) for x, y, w in
-          ((-0.12, 0.1, 0.16), (0.11, 0.1, 0.16), (-0.12, 0.58, 0.21), (0.09, 0.58, 0.21))], shirt, 0.04)
-    blob("skin", 0.12, (0, 0.73, 0), 1, jitter=0.02)
-    cyl(cap, 0.13, (0, 0.78, 0), (0, 0.87, 0), 8, 0.08)
-    box(cap, (0.14, 0.025, 0.14), (0.12, 0.79, 0), 0.008)
-    finish("Person%d" % index)
 
 
 # Faces +x. Origin: ground, middle.
@@ -553,16 +520,11 @@ def garage():
 
 garage()
 tractor_body()
-driver()
 rear_wheel()
 front_wheel()
 sled()
 clods()
 bleacher()
-for i, (shirt, cap) in enumerate((("shirt_blue", "cap_blue"), ("shirt_orange", "cap_red"),
-                                  ("shirt_red", "hat_straw"), ("shirt_green", "hat_straw"),
-                                  ("shirt_grey", "cap_green"), ("shirt_yellow", "cap_blue"))):
-    person(i, shirt, cap)
 barn()
 tent()
 tree()
