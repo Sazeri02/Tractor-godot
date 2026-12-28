@@ -68,6 +68,34 @@ func _ready() -> void:
 		_repaint()
 
 
+## Extra shake on top of the engine's own, for EngineDanger.
+var extra_shake := Vector3.ZERO
+var _wheel_scale := 1.0
+var _lift := 0.0
+var _slumped := false
+
+
+func wheels() -> Array[Node3D]:
+	return _rear_wheels + _front_wheels
+
+
+## Bigger or smaller rear tyres. The body rides up to suit them.
+func set_wheel_size(size: float) -> void:
+	_wheel_scale = size
+	_lift = REAR_RADIUS * (size - 1.0)
+	for wheel in _rear_wheels:
+		wheel.scale = Vector3.ONE * size
+
+
+## A wrecked tractor sits on its belly, leaning.
+func slump() -> void:
+	_slumped = true
+	_smoke.emitting = false
+	_dust.emitting = false
+	for spray in _dirt:
+		spray.emitting = false
+
+
 ## Repaints the number plates.
 func set_number(value: int) -> void:
 	number = value
@@ -138,6 +166,10 @@ func body() -> Node3D:
 
 
 func show_sim(sim: PullSim) -> void:
+	if _slumped:
+		_body.position = Vector3(0, REAR_RADIUS * 0.55, 0)
+		_body.rotation = Vector3(-0.05, 0.0, 0.14)
+		return
 	var dug := sim.track.dug_at(sim.tractor_x, steered - WHEEL_X) \
 			+ sim.track.dug_at(sim.tractor_x, steered + WHEEL_X)
 	var ground := sim.track.height_at(sim.tractor_x)
@@ -150,7 +182,7 @@ func show_sim(sim: PullSim) -> void:
 	_clock += 1.0 / 60.0
 	var lugging := clampf((1800.0 - sim.engine_rpm()) / 1000.0, 0.0, 1.0) * sim.throttle
 	var shudder := 0.004 + 0.008 * sim.throttle + 0.014 * lugging
-	_body.position = Vector3(sin(_clock * 67.0) * shudder * 0.6, REAR_RADIUS - sim.squat + sin(_clock * 89.0) * shudder, 0.0)
+	_body.position = Vector3(sin(_clock * 67.0) * shudder * 0.6, REAR_RADIUS + _lift - sim.squat + sin(_clock * 89.0) * shudder, 0.0) + extra_shake
 	for wheel in _rear_wheels:
 		wheel.rotation.x = -sim.wheel_angle
 		# The tires squash instead of sinking into the ground.

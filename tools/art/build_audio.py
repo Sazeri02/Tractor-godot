@@ -21,6 +21,8 @@ CACHE = os.path.join(tempfile.gettempdir(), "ltf-recordings")
 SOURCES = {
     149193: 2688492, 342604: 1181012, 455659: 612689, 486199: 2524442,
     529393: 11531251, 675102: 2524442, 834339: 9616576, 251661: 3719168,
+    165910: 1445941, 471192: 9938764, 587443: 5487341, 584168: 11720717, 828156: 6108497,
+    675725: 2524442, 130568: 2024417,
 }
 
 
@@ -90,6 +92,15 @@ def main():
     save("shout", shot(cut(675102, 41.6, 2.6), 0.05, 1.0), 0.8)
     save("groan", shot(cut(486199, 27.3, 3.0), 0.15, 1.4), 0.75)
     save("stamp", loop(cut(455659, 11.0, 4.0)), 0.8)
+
+    # Wrecks, rams and the engine about to let go.
+    save("boom", shot(cut(165910, 0.0, 4.0), 0.002, 2.5), 0.98)
+    save("crash", shot(cut(471192, 0.0, 1.4), 0.002, 0.8), 0.95)
+    save("scrap", shot(cut(587443, 0.0, 3.5), 0.002, 1.5), 0.85)
+    save("knock", loop(cut(675725, 1.0, 3.0), 0.2), 0.9)
+    save("cash", shot(cut(584168, 0.0, 2.2), 0.002, 0.8), 0.85)
+    save("coins", shot(cut(828156, 0.0, 1.2), 0.002, 0.4), 0.85)
+    save("roar", shot(cut(130568, 1.0, 6.0), 0.2, 2.5), 0.95)
 
     t = np.arange(int(RATE * 0.42)) / RATE
     beat = np.zeros(len(t))

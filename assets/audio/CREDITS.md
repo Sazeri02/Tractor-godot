@@ -14,3 +14,9 @@ heartbeat are synthesised there.
 | Cheer and stamping applause | https://freesound.org/s/455659/ |
 | Shouts | https://freesound.org/s/675102/ |
 | Groan | https://freesound.org/s/486199/ |
+| Explosion | https://freesound.org/s/165910/ |
+| Ram crash | https://freesound.org/s/471192/ |
+| Scrap metal in a wreck | https://freesound.org/s/587443/ |
+| Knocking engine | https://freesound.org/s/675725/ |
+| Cash register and coins | https://freesound.org/s/584168/ and https://freesound.org/s/828156/ |
+| Crowd roar | https://freesound.org/s/130568/ |
