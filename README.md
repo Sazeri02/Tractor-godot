@@ -1,16 +1,13 @@
 # Last Ten Feet
 
-A 3D tractor-pulling game made in Godot 4.8. Drag the sled as far as you can. 300 feet is a full pull.
-
-The game opens on three rough versions of the pull, to find out which is the most fun.
+A 3D tractor-pulling game made in Godot 4.8. Eight rivals, one engine. Get past each rival's mark or the run is over, then hold on for more money before the engine blows.
 
 | Control | What it does |
 |---|---|
-| 1, 2, 3 | Switch version: Monster power, Side by side, Risk it all |
-| Hold Space, Up or W | Gas. After a pull, press it to go again. |
-| Left / Right, or A / D | Steer |
+| Hold Space, Up or W | Gas. Let go to stop and keep the money. |
+| Left / Right, or A / D | Steer. Hit the rival's back wheel. |
 | Hold and slide on a phone | Gas and steer |
-| R | Start again |
+| 1, 2, 3 or a click | Pick a part between pulls |
 
 - The plan and how the code fits together: [docs/DESIGN.md](docs/DESIGN.md)
 - Numbers you can change, each explained: [settings/tuning.cfg](settings/tuning.cfg)

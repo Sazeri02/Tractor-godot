@@ -5,18 +5,25 @@ Read this before changing code. It is the shared brief for every thread. Items m
 ## Pitch
 A realistic 3D tractor-pulling simulator in Godot 4.8. Start with an old farm tractor. Customize it, upgrade the engine, set tire pressure and weight distribution, then pull weighted sleds from county fairs up to national championships. Skill is throttle control, wheelspin, traction and changing dirt.
 
-## Now: three trial versions of the pull
-On 2026-12-28 Thomas kept the tractor-pulling idea but called the balancing pull "way too boring". Instead of a sixth guess, the game now opens on three rough versions of the same pull, to choose a direction from. The chosen one gets the full build; the other two and this section then go away. The balancing game below is untouched and still starts from `scenes/game.tscn`.
+## The game now: one run you can lose
+On 2026-12-28 players called the three trial versions "very boring", with "nothing at stake", and stopped after two minutes. So everything is now one run.
 
-All three share the same keys (gas and steer), the same track with bales down both sides, and `ArcadeSim`, a simple arcade motion that keeps `PullSim`'s names so the same tractor, sled and sounds show it.
+- **Eight pulls of 15 to 25 seconds, each against a tougher rival, the champion last.** Get past the rival's mark or the run is over. That is what is at stake, on every pull.
+- **Past the mark, greed.** Every foot pays more than the one before while the engine gets hotter. Let go and stop to keep the money. Blow the engine and that pull's money is gone, and the damage stays for the next pull.
+- **The rival is beside you.** A hit on its back wheel hurts it. Wrecking it brings the mark closer. Each rival has one trick of its own that changes how the pull is driven: loose bolts, mud, stealing money bags, ramming, flames, smoke, blocking, and the champion with several.
+- **One wild part of three before each pull.** Parts stack and change the driving, not only the numbers. This is where minute 5 gets different from minute 1. Money buys repairs and better parts.
+- **Losing opens something new** for the next run, and the next run starts in a second.
+- **Keys:** gas and steer. Nothing else during a pull. Everything bad is heat, and there is one big number on screen at a time.
 
-1. **Monster power** (`MonsterSim`). Five pulls, a bigger engine after each, whatever happened: farm motor, V8, twin V8, four V8s, two jets. Gas lifts the nose; past the tipping point the tractor goes over backwards. Nose down steers around things, nose up crushes cars for a bonus. Champion's total: 1,100 ft.
-2. **Side by side** (`FightSim`). A race to 300 ft. A hit on the other's back wheel spins it, so whoever is just behind has the better weapon. The rival swings away before it charges, which is the warning. The pale packed strip pulls harder, changes sides and only fits one. Three rivals, each harder.
-3. **Risk it all** (`RiskSim`). Pay per foot keeps growing and so does engine heat. Money bags are worth a share of the pot and make the sled heavier; water, on the other side, cools. Let go until the sled stops to keep the money. The engine blows somewhere near 100, never at the same point, and bangs a little before. 300 ft doubles the pot. Three pulls against $15,000.
+Before adding anything, ask what the player could lose or win by it. No green zones, streak counters or charged boosts.
 
-`tests/test_versions.gd` checks the rules and `tests/version_bots.gd` prints how far each way of playing gets. Things to keep true: full gas alone must fail in all three, and the lead in version 2 should change about three or four times a race.
+How it is built: `RunState` holds the run and `RunSim` one pull, both without graphics. `RivalSim` drives the rival and `RivalHabit` its trick. `Parts` and `RunRivals` are the tables to tune. `run_game.gd` draws it all. More about parts, rivals and money is in [RUN.md](RUN.md).
 
-## The core of the full game so far: one balancing act
+`tests/test_pull.gd` and `tests/test_run.gd` check the rules. `tests/run_bots.gd` plays whole runs in different ways. Things to keep true: full gas alone must almost never win and should lose around pull 3 or 4, and no single way of playing should win more than about 40% of runs.
+
+## Set aside: the balancing game
+This and the sections about the fair, garage and retakes describe the older game, which still starts from `scenes/game.tscn`.
+
 Thomas found the earlier versions unplayable, then boring, then "not fun for more than 5 seconds" (2026-12-28). They were several small systems beside each other: timing bars, streaks, boosts, steering. All of that is gone. There is now one thing to do, and it never stops.
 
 - **One control: gas.** Holding it lifts the nose, letting go drops it.
@@ -37,13 +44,13 @@ After a pull, the next press of the gas starts another. T rewinds and is ready i
 - The pull runs on our own physics in `scripts/pull_sim.gd`, not on Jolt. Rewind and the ghost need a run that repeats exactly, and Jolt does not promise that. Jolt stays switched on for loose props later.
 - Blender 5.3.1 (headless) for cleaning Sketchfab models. Runs from the command line only.
 - Art direction (Thomas, 2026-12-28): clean stylized low-poly, worn paint, warm light, chunky dirt, matching Thomas's four pictures. All models are built by `tools/art/build_art.py` into `assets/models/art.glb`; colours and wear are set by material name in `scripts/art.gd`. No downloaded models are in the game. Rebuild with `blender -b --python tools/art/build_art.py`.
-- `scenes/game.tscn` is the entry point. `game.gd` shows the garage (`GarageView` plus `GarageMenu`), then one `main.tscn` for a county fair of three pulls, then `FairResults`. The garage choices are saved in `GarageSetup` and reach the physics through `Tuning.override`.
+- In the older game `game.gd` shows the garage (`GarageView` plus `GarageMenu`), then one `main.tscn` for a county fair of three pulls, then `FairResults`. The garage choices are saved in `GarageSetup` and reach the physics through `Tuning.override`.
 - The third pull is the final, at dusk. The best of the three decides the placing against five rivals, one of them beside you in each pull **(guess)**. A counted pull cannot be restarted, and a retake never counts.
 - Any downloaded asset needs a license that allows commercial use and a public repo, with its credit in `assets/sketchfab_credits/`. The Sketchfab API key stays out of the repo, scripts and commits.
 
 ## Folder layout
-- `scenes/`: `.tscn` scenes. `game.tscn` is the entry point.
-- `scripts/`: GDScript.
+- `scenes/`: `.tscn` scenes. `run.tscn` is the entry point, `game.tscn` the older game.
+- `scripts/`: GDScript. `run/` is the pull and the run on screen, `career/` the parts, rivals and shop, `fx/` everything that bangs.
 - `settings/tuning.cfg`: every tuning number (grip, sled weight, engine torque), each with a note. Tune here, not in code.
 - `shaders/`: the dirt.
 - `tests/`: automatic checks and robot drivers.
