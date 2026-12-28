@@ -26,6 +26,7 @@ var _rear_wheels: Array[Node3D] = []
 var _front_wheels: Array[Node3D] = []
 var _dirt: Array[CPUParticles3D] = []
 var _smoke: CPUParticles3D
+var _numbers: Array[Label3D] = []
 
 
 func _ready() -> void:
@@ -39,11 +40,18 @@ func _ready() -> void:
 		_rear_wheels.append(Art.place(_body, "RearWheel", Vector3(side * WHEEL_X, 0, 0)))
 		_front_wheels.append(Art.place(_body, "FrontWheel",
 				Vector3(side * FRONT_WHEEL_X, FRONT_RADIUS - REAR_RADIUS, -WHEELBASE)))
-		Art.label(_body, str(number), Vector3(side * 0.392, 0.72, -1.62), side * PI / 2.0, 0.3)
+		_numbers.append(Art.label(_body, str(number), Vector3(side * 0.392, 0.72, -1.62), side * PI / 2.0, 0.3))
 		_dirt.append(_build_dirt_spray(side))
 	_build_smoke()
 	if ghost:
 		set_ghost()
+
+
+## Repaints the number plates.
+func set_number(value: int) -> void:
+	number = value
+	for plate in _numbers:
+		plate.text = str(value)
 
 
 ## Where the chain hooks on, in the world.

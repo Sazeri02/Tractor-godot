@@ -3,16 +3,17 @@ extends Node3D
 ## The workshop with the tractor on show. Drag to walk around it.
 ##
 ## To use it: instantiate scenes/garage.tscn. It brings its own camera and light, so it
-## replaces the track scene rather than sitting on top of it. A menu calls set_paint(),
-## set_number() and turn_by().
+## replaces the track scene rather than sitting on top of it. GarageMenu calls set_paint(),
+## set_number(), set_tall() and turn_by().
 
 ## How far round the tractor the view can swing, in radians, so it stays inside.
 const SWING := Vector2(-0.55, 0.7)
-const RADIUS := 6.8
+const RADIUS := 7.4
 
 ## The tractor stands with its nose toward the camera's right.
 var _angle := 0.0
 var _tractor: TractorView
+var _tall := false
 @onready var _camera: Camera3D = $Camera
 
 
@@ -21,7 +22,7 @@ func _ready() -> void:
 	_build_outdoors()
 	set_number(17)
 	_camera.keep_aspect = Camera3D.KEEP_WIDTH
-	_camera.fov = 58.0
+	_camera.fov = 66.0
 	turn_by(0.0)
 
 
@@ -30,8 +31,20 @@ func set_paint(color: Color) -> void:
 
 
 func set_number(number: int) -> void:
-	if _tractor:
-		_tractor.queue_free()
+	if not _tractor:
+		_build_tractor(number)
+	_tractor.set_number(number)
+
+
+## On a tall screen the menu covers the bottom, so the tractor moves up and to the middle.
+func set_tall(tall: bool) -> void:
+	_tall = tall
+	_camera.fov = 66.0
+	_camera.v_offset = -2.0 if tall else 0.0
+	turn_by(0.0)
+
+
+func _build_tractor(number: int) -> void:
 	_tractor = TractorView.new()
 	_tractor.with_driver = false
 	_tractor.number = number
@@ -48,7 +61,7 @@ func turn_by(radians: float) -> void:
 	_angle = clampf(_angle + radians, SWING.x, SWING.y)
 	# Aim a little right of the tractor, which leaves room for a menu panel there.
 	var right := Vector3(cos(_angle), 0, -sin(_angle))
-	var target := Vector3(0, 1.3, 0) + right * 1.2
+	var target := Vector3(0, 1.15, 0) + right * (0.0 if _tall else 1.2)
 	_camera.position = target + Vector3(sin(_angle) * RADIUS, 0.95, cos(_angle) * RADIUS)
 	_camera.look_at(target)
 

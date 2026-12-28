@@ -21,11 +21,16 @@ var _slider := HSlider.new()
 var _result := PanelContainer.new()
 var _result_title := HudStyle.label(40)
 var _result_text := HudStyle.label(22)
+var _fresh := HudStyle.button("NEXT PULL  >")
 
 
 func _ready() -> void:
 	_build()
 	hide_all()
+
+
+func set_next_words(words: String) -> void:
+	_fresh.text = words
 
 
 func hide_all() -> void:
@@ -151,9 +156,8 @@ func _build() -> void:
 	_result_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var again := HudStyle.button("RETAKE AGAIN  >")
 	again.pressed.connect(func() -> void: retake_pressed.emit())
-	var fresh := HudStyle.button("NEW PULL  (R)")
-	fresh.pressed.connect(func() -> void: new_pull_pressed.emit())
-	for node: Control in [_result_title, _result_text, again, fresh]:
+	_fresh.pressed.connect(func() -> void: new_pull_pressed.emit())
+	for node: Control in [_result_title, _result_text, again, _fresh]:
 		result_list.add_child(node)
 
 
