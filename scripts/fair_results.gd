@@ -5,36 +5,10 @@ extends CanvasLayer
 signal garage_pressed
 signal again_pressed
 
-## The other entrants and their best pulls, in feet. A full pull beats all of them.
-const RIVALS := {
-	"BIG BERTHA": 291.4,
-	"GREEN MACHINE": 276.8,
-	"OLD SMOKEY": 254.1,
-	"BLUE MULE": 231.6,
-	"RUSTY NAIL": 205.3,
-}
-
-
-## Names and distances, furthest first. On a tie the player goes ahead.
-static func standings(player: String, best: float) -> Array[Array]:
-	var rows: Array[Array] = [[player, best, true]]
-	for rival: String in RIVALS:
-		rows.append([rival, RIVALS[rival], false])
-	rows.sort_custom(func(a: Array, b: Array) -> bool:
-		return a[1] > b[1] or (a[1] == b[1] and a[2]))
-	return rows
-
-
-static func place_name(place: int) -> String:
-	return "%d%s" % [place, ["st", "nd", "rd"][place - 1] if place <= 3 else "th"]
-
-
-func show_fair(chosen: GarageSetup, feet: Array[float]) -> void:
+func show_fair(chosen: GarageSetup, feet: Array[float], repairs: int) -> void:
 	var best: float = feet.max()
-	var rows := standings(chosen.name, best)
-	var place := 1
-	while not rows[place - 1][2]:
-		place += 1
+	var rows := Fair.standings(chosen.name, best, feet.size())
+	var place := Fair.place_of(best, feet.size())
 
 	var shade := ColorRect.new()
 	shade.color = Color(0.05, 0.05, 0.08, 0.6)
@@ -51,13 +25,20 @@ func show_fair(chosen: GarageSetup, feet: Array[float]) -> void:
 	list.add_theme_constant_override("separation", 6)
 	panel.add_child(list)
 
-	var title := HudStyle.label(40, "County champion!" if place == 1 else "%s place" % place_name(place))
+	var title := HudStyle.label(40, "County champion!" if place == 1 else "%s place" % Fair.place_name(place))
 	title.add_theme_color_override("font_color", HudStyle.ACCENT)
 	list.add_child(title)
 	var pulls: PackedStringArray = []
 	for i in feet.size():
 		pulls.append("Pull %d: %.1f ft" % [i + 1, feet[i]])
 	list.add_child(HudStyle.label(18, "    ".join(pulls)))
+	var money := "PRIZE  +$%d" % Fair.PRIZES[place - 1]
+	if repairs > 0:
+		money += "    REPAIRS  -$%d" % repairs
+	money += "    YOU HAVE  $%d" % chosen.money
+	var paid := HudStyle.label(22, money)
+	paid.add_theme_color_override("font_color", HudStyle.ACCENT)
+	list.add_child(paid)
 	list.add_child(HSeparator.new())
 	for i in rows.size():
 		var row := HBoxContainer.new()

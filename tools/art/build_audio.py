@@ -120,6 +120,26 @@ def main():
     groan = groan / 8 + noise(len(t), 200, 800) * 0.6
     save("groan", groan * np.minimum(t / 0.3, 1) * np.minimum((1.8 - t) / 1.0, 1), 0.6)
 
+    # The last ten feet: a heartbeat, a rising swell and a stamping crowd.
+    t = time(0.42)
+    beat = np.zeros(len(t))
+    for start, level in ((0.0, 1.0), (0.17, 0.7)):
+        u = time(0.2)
+        thump = np.sin(2 * np.pi * (95 * u - 110 * u * u)) * np.exp(-u * 22) * level
+        wrap_add(beat, int(start * RATE), thump)
+    save("heart", beat, 0.95)
+
+    t = time(2.4)
+    swell = np.sin(2 * np.pi * np.cumsum(90 + 260 * (t / 2.4) ** 2) / RATE) * 0.5 + noise(len(t), 400, 3000)
+    save("riser", swell * (t / 2.4) ** 2 * np.minimum((2.4 - t) / 0.08, 1), 0.6)
+
+    stamp = np.zeros(RATE * 2)
+    for i in range(4):
+        u = time(0.18)
+        clap = np.sin(2 * np.pi * 80 * u) * np.exp(-u * 30) + rng.standard_normal(len(u)) * np.exp(-u * 45) * 0.5
+        wrap_add(stamp, int(i * 0.5 * RATE), clap)
+    save("stamp", stamp + crowd_bed(2, 30, True) / 90.0, 0.8)
+
     t = time(0.9)
     horn = sum(np.sign(np.sin(2 * np.pi * f * t)) * a for f, a in ((349, 1.0), (440, 0.7), (523, 0.4)))
     horn = np.convolve(horn, np.ones(6) / 6, "same")

@@ -29,6 +29,7 @@ var _smoke: CPUParticles3D
 var _numbers: Array[Label3D] = []
 var _dust: CPUParticles3D
 var _clock := 0.0
+var _numbers: Array[Label3D] = []
 
 
 func _ready() -> void:
@@ -119,6 +120,9 @@ func show_sim(sim: PullSim) -> void:
 	# Black and thick when the engine is dragged down.
 	_smoke.color = Color.WHITE.lerp(Color(0.25, 0.23, 0.22), clampf(lugging * 1.6, 0.0, 1.0))
 	_smoke.scale_amount_max = 1.0 + lugging * 1.4
+	if Feel.flag(sim, "boosting") or Feel.number(sim, "heat") > 0.75:
+		_smoke.color = Color(0.2, 0.18, 0.17)
+		_smoke.scale_amount_max = 2.4
 
 
 func _build_dirt_spray(side: float) -> CPUParticles3D:

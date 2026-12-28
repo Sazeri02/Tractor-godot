@@ -208,6 +208,19 @@ func _process(delta: float) -> void:
 	_show(delta)
 
 
+## How far this pull has got, and how it ended. For the contest.
+func distance_feet() -> float:
+	return _sim.distance_feet()
+
+
+func ending_name() -> String:
+	return PullSim.Ending.keys()[_sim.ending]
+
+
+func set_standing(words: String) -> void:
+	_hud.set_standing(words)
+
+
 ## Takes the pull's own display off the screen, under the results.
 func hide_display() -> void:
 	_hud.hide()

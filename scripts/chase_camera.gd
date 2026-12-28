@@ -48,13 +48,21 @@ func show_sim(sim: PullSim, delta: float) -> void:
 	var strength := 0.0
 	if pulling:
 		strength = 0.014 * sim.throttle + 0.035 * clampf(sim.slip, 0.0, 1.0) + 0.022 * near * sim.throttle
+	# The last ten feet: the view closes in and everything trembles.
+	var tension := 0.0
+	if pulling and Feel.flag(sim, "last_ten"):
+		tension = Feel.number(sim, "tension")
+		strength += 0.012 + 0.03 * tension
+	_jolt = maxf(_jolt, maxf(Feel.number(sim, "bar_hit"), Feel.number(sim, "nose_hit")) * 0.2)
 	var shake := Vector3(sin(time * 71.0), sin(time * 93.0) + sin(time * 37.0) * 0.5, sin(time * 53.0) * 0.5) * strength
 	shake.y -= _jolt * cos(time * 40.0)
 
 	# Speed opens the view out; the last stretch closes it in.
 	var wide: float = WIDTHS[view]
 	if pulling:
-		wide += clampf(sim.tractor_v, 0.0, 6.0) * 1.1 - near * near * 9.0
+		wide += clampf(sim.tractor_v, 0.0, 10.0) * 0.9 - near * near * 5.0
+		if Feel.flag(sim, "last_ten"):
+			wide -= 8.0 + 8.0 * tension
 	fov = WIDTHS[view] if delta <= 0.0 else lerpf(fov, wide, 1.0 - exp(-3.0 * delta))
 	var wanted := axle + (VIEWS[view][0] as Vector3)
 	# Snap along the track, glide when the view changes. The camera trails a little,
