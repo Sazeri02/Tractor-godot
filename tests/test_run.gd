@@ -22,15 +22,15 @@ func _init() -> void:
 	_check(run.offer.size() == 3 and run.gold != "", "three cards and a gold part are dealt")
 	run.take(0)
 	_check(run.parts.size() == 1 and run.offer.is_empty(), "taking a card bolts on one part")
-	_check(run.finish_pull(200.0, 900, false) == RunState.Result.NEXT and run.cash == 900, "beating the mark banks the money")
+	_check(run.finish_pull(true, 900, false) == RunState.Result.NEXT and run.cash == 900, "beating the mark banks the money")
 	var strong: float = run.stats().pull
-	_check(run.finish_pull(200.0, 500, true) == RunState.Result.NEXT and run.cash == 900 and run.damage == 1,
+	_check(run.finish_pull(true, 500, true) == RunState.Result.NEXT and run.cash == 900 and run.damage == 1,
 			"a blown engine earns nothing and damages")
 	_check(run.stats().pull < strong, "damage weakens the next pull")
 	run.repair()
 	_check(run.damage == 0 and run.cash == 300, "a repair costs money")
 	_check(not run.can_buy_gold(), "the repair money cannot also buy the gold part")
-	_check(run.finish_pull(10.0, 0, false) == RunState.Result.LOST, "missing the mark ends the run")
+	_check(run.finish_pull(false, 0, false) == RunState.Result.LOST, "missing the mark ends the run")
 	for i in Parts.UNLOCKS.size():
 		profile.unlocked = i
 		_check_quiet(profile.pool().size() >= 3)

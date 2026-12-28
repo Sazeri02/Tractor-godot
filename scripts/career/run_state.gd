@@ -6,6 +6,7 @@ extends RefCounted
 enum Result { NEXT, LOST, WON }
 
 const MAX_DAMAGE := 3
+const TUNED_EACH := 0.05
 ## Each point of damage costs this much pull and heat room.
 const DAMAGE_PULL := 0.1
 const DAMAGE_HEAT := 8.0
@@ -18,6 +19,8 @@ var parts: Array[String] = []
 ## Index into RunRivals.ALL of the pull coming up.
 var round_index := 0
 var cash := 0
+## Everything kept in this run, spent or not. This is the score.
+var earned := 0
 var damage := 0
 ## The three free parts on offer, one of which can be taken before this pull.
 var offer: Array[String] = []
@@ -46,7 +49,8 @@ func stats() -> Dictionary:
 	Parts.apply(result, Parts.TRACTORS[tractor])
 	for id in parts:
 		Parts.apply(result, Parts.ALL[id])
-	result.pull *= 1.0 - DAMAGE_PULL * damage
+	# The crew gets a little more out of the engine after every rival.
+	result.pull *= (1.0 + TUNED_EACH * round_index) * (1.0 - DAMAGE_PULL * damage)
 	result.heat_limit -= DAMAGE_HEAT * damage
 	return result
 
@@ -98,14 +102,15 @@ func use_second_wind() -> void:
 		parts.erase("duct_tape")
 
 
-## Call once when a pull ends. A blown engine earns nothing and adds damage. Missing the
-## rival's mark ends the run.
-func finish_pull(feet: float, banked: int, blown: bool) -> Result:
+## Call once when a pull ends. A blown engine earns nothing and adds damage. Not getting past
+## the rival's mark ends the run.
+func finish_pull(past_mark: bool, banked: int, blown: bool) -> Result:
 	if blown:
 		damage = mini(damage + 1, MAX_DAMAGE)
 	else:
 		cash += maxi(banked, 0)
-	if feet < rival().mark:
+		earned += maxi(banked, 0)
+	if not past_mark:
 		return Result.LOST
 	if round_index == RunRivals.ALL.size() - 1:
 		return Result.WON

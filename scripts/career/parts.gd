@@ -29,7 +29,9 @@ const DEFAULTS := {
 	"cool_burst": 0.0,    # letting go drops this much heat at once
 	"launch": 0.0,        # seconds of double pull at the start
 	"last_gasp": 0.0,     # pull x(1 + this) once heat is above 85
-	"bale_cooling": 0.0,  # heat removed by smashing through an obstacle
+	"bale_cooling": 0.0,  # heat removed by smashing through an obstacle, which also pushes you on
+	"spool": 0.0,         # extra pull, times this, once the gas has been held for 1.8 seconds
+	"magnet": 0.0,        # money bags this near slide over, in metres
 }
 
 ## "gold" parts are stronger and are bought, not picked for free.
@@ -50,18 +52,20 @@ const ALL := {
 	"water": {"name": "WATER JETS", "does": "Each time you let go, heat drops fast.", "x": {"pull": 0.93}, "add": {"cool_burst": 12}},
 	"ether": {"name": "ETHER START", "does": "Double pull off the line.", "add": {"launch": 1.5}},
 	"radiator": {"name": "BALE SCOOP", "does": "Smashing things cools the engine.", "add": {"bale_cooling": 12}},
+	"magnet": {"name": "SCRAPYARD MAGNET", "does": "Money bags fly to you. A bit weaker.", "x": {"pull": 0.94}, "add": {"magnet": 6.5}},
 	"decals": {"name": "SPONSOR DECALS", "does": "More money. The paint weighs nothing.", "x": {"cash": 1.35, "pull": 0.95}},
-	"duct_tape": {"name": "DUCT TAPE", "does": "Survive one blown engine.", "add": {"second_wind": 1}},
+	"duct_tape": {"name": "DUCT TAPE", "does": "One blow-up throws you forward instead.", "add": {"second_wind": 1}},
 	"grease": {"name": "GREASED SKIDS", "does": "The sled slides easier. Less money.", "x": {"sled": 0.78, "cash": 0.8}},
 	"redline_cam": {"name": "REDLINE CAM", "does": "Nearly blown? It pulls like mad.", "add": {"last_gasp": 0.5}},
-	"jet": {"name": "JET ENGINE", "gold": true, "does": "Absurd pull and speed. Cooks itself.", "x": {"pull": 1.8, "top": 1.35, "lift": 1.4, "heat": 1.7}},
+	"jet": {"name": "JET ENGINE", "gold": true, "does": "Hold the gas 2 seconds and it lights. Cooks itself.",
+			"x": {"pull": 1.3, "top": 1.5, "heat": 1.45}, "add": {"spool": 0.9}},
 	"gold_block": {"name": "RACE BLOCK", "gold": true, "does": "More pull and takes more heat.", "x": {"pull": 1.25}, "add": {"heat_limit": 15}},
 	"gold_rake": {"name": "WRECKING BAR", "gold": true, "does": "Smash everything, hit like a truck.", "x": {"ram": 2.2}, "add": {"plough": 1, "ram_cash": 200}},
 }
 
 ## Parts a new player can be offered. The rest come from UNLOCKS.
 const STARTING: Array[String] = ["nitrous", "blower", "bars", "duals", "skinnies", "plow", "hubs",
-		"pipes", "junk_turbo", "iron_block", "nose_weights", "water", "duct_tape", "decals", "gold_block"]
+		"pipes", "junk_turbo", "iron_block", "nose_weights", "water", "duct_tape", "decals", "magnet", "gold_block"]
 
 const TRACTORS := {
 	"rooster": {"name": "RED ROOSTER", "does": "Does everything, nothing special.", "color": "c4271c"},

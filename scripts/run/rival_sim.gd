@@ -3,7 +3,7 @@ extends ArcadeSim
 ## The rival in one pull. It keeps close to the player, rams when it can, and stops at its
 ## own mark unless it is wrecked first.
 ##
-## What makes one rival different from the next is a RivalHabit, named in the pull's data.
+## What makes one rival different from the next is a RivalHabit, named in RunRivals.
 
 enum Plan { DRIVE, WIND_UP, CHARGE }
 
@@ -45,7 +45,7 @@ func _init(tuning: Tuning, number: int, pull_data: Dictionary, against: RunSim) 
 	aim = pull_data.get("aim", 0.7)
 	full_health = pull_data.get("health", 4.0)
 	health = full_health
-	habit = RivalHabit.make(pull_data.get("habit", ""))
+	habit = RivalHabit.make(pull_data.get("trick", ""))
 	for item in player.items:
 		add_item(item.kind, item.x, item.lane, item.half)
 
@@ -65,7 +65,6 @@ func wreck() -> void:
 
 func landed_hit() -> void:
 	plan = Plan.DRIVE
-	habit.hit_player(self)
 
 
 func _rules(dt: float) -> void:
@@ -84,7 +83,7 @@ func _drive(dt: float) -> void:
 	var wanted := 0.0
 	if phase == Phase.PULLING:
 		wanted = lerpf(cruise, player.tractor_v, 0.6) if player.phase == Phase.PULLING else cruise
-		wanted += clampf(player.lead() * 0.4, -1.6, 2.6)
+		wanted += clampf((player.lead() + habit.likes_lead()) * 0.5, -1.8, 4.0)
 		# The sled wins in the end, right at the mark.
 		wanted = minf(wanted, 1.0 + (own_mark / FEET + SLACK - tractor_x) * 0.9)
 		if stunned > 0.0:
