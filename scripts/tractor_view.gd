@@ -30,6 +30,9 @@ var _numbers: Array[Label3D] = []
 var _dust: CPUParticles3D
 var _slams: Array[CPUParticles3D] = []
 var _last_hits := Vector2.ZERO
+var _last_streak := 0
+var _last_releases := 0
+var _last_shove := 0.0
 var _clock := 0.0
 
 
@@ -126,6 +129,25 @@ func show_sim(sim: PullSim) -> void:
 			_slams[i].initial_velocity_max = 2.0 + hits[i] * 4.0
 			_slams[i].restart()
 	_last_hits = hits
+	# Dirt leaps off the tyres for a perfect start, a boost and a growing streak.
+	var streak := int(Feel.number(sim, "streak"))
+	var releases := int(Feel.number(sim, "release_count"))
+	var grade := int(Feel.number(sim, "release_grade"))
+	var power := 0.0
+	if releases > _last_releases and grade in [Juice.GOOD, Juice.PERFECT]:
+		power = 1.0 if grade == Juice.PERFECT else 0.6
+	elif streak > _last_streak:
+		power = minf(0.2 + streak * 0.14, 0.9)
+	var shove := Feel.number(sim, "shove")
+	if shove > _last_shove + 0.3:
+		power = 1.0
+	_last_shove = shove
+	if power > 0.0:
+		_slams[0].scale_amount_max = 0.8 + power * 1.4
+		_slams[0].initial_velocity_max = 1.5 + power * 4.0
+		_slams[0].restart()
+	_last_streak = streak
+	_last_releases = releases
 	_dust.emitting = sim.phase == PullSim.Phase.PULLING and (spraying or sim.tractor_v > 0.6)
 	_dust.scale_amount_max = 1.0 + clampf(slip_speed * 0.3, 0.0, 1.5)
 	_smoke.emitting = sim.phase != PullSim.Phase.DONE

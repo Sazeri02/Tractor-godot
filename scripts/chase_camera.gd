@@ -27,6 +27,11 @@ func _ready() -> void:
 	keep_aspect = Camera3D.KEEP_WIDTH
 
 
+## A punch from something that just happened. About 0.05 is a tap, 0.3 a slam.
+func kick(amount: float) -> void:
+	_jolt = maxf(_jolt, amount)
+
+
 func next_view() -> void:
 	view = (view + 1) % VIEWS.size()
 
@@ -77,4 +82,6 @@ func show_sim(sim: PullSim, delta: float) -> void:
 	_follow.x = now.x
 	_follow.y = now.y
 	position = _follow + shake
+	# The view snaps in with each hit.
+	position += (axle - position).normalized() * _jolt * 2.5
 	look_at(axle + (VIEWS[view][1] as Vector3) + shake * 0.4)
