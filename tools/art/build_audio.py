@@ -22,7 +22,7 @@ SOURCES = {
     149193: 2688492, 342604: 1181012, 455659: 612689, 486199: 2524442,
     529393: 11531251, 675102: 2524442, 834339: 9616576, 251661: 3719168,
     165910: 1445941, 471192: 9938764, 587443: 5487341, 584168: 11720717, 828156: 6108497,
-    675725: 2524442, 130568: 2024417,
+    675725: 2524442, 130568: 2024417, 565665: 2019171,
 }
 
 
@@ -75,6 +75,37 @@ def save(name, data, peak=0.9):
         f.writeframes((data * 32767).astype("<i2").tobytes())
 
 
+def music():
+    """Eight bars of the song, and a drum layer of exactly the same length to lay over it."""
+    beat = 60.0 / 130.0
+    song = recording(565665)
+    start = int(np.argmax(np.abs(song) > 0.1 * np.abs(song).max()))
+    n = int(round(32 * beat * RATE))
+    part = song[start:start + n].copy()
+    # A very short fade at the seam, so it cannot click.
+    edge = int(0.004 * RATE)
+    part[:edge] *= np.linspace(0, 1, edge)
+    part[-edge:] *= np.linspace(1, 0, edge)
+    save("music", part, 0.8)
+
+    noise = np.random.default_rng(7)
+    drive = np.zeros(n)
+
+    def add(at, sound):
+        i = int(round(at * RATE))
+        drive[i:i + len(sound)] += sound[:n - i]
+
+    u = np.arange(int(RATE * 0.16)) / RATE
+    tom = np.sin(2 * np.pi * (130 * u - 190 * u * u)) * np.exp(-u * 20)
+    hat = np.diff(noise.standard_normal(int(RATE * 0.05) + 1)) * np.exp(-np.arange(int(RATE * 0.05)) / RATE * 80)
+    for step in range(128):
+        at = step * beat / 4
+        add(at, hat * (0.16 if step % 2 == 0 else 0.09))
+        if step % 2 == 0:
+            add(at, tom * (1.0 if step % 8 == 0 else 0.45))
+    save("music_drive", drive, 0.75)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     # The tractor: idling, and dragging at a real pull.
@@ -101,6 +132,8 @@ def main():
     save("cash", shot(cut(584168, 0.0, 2.2), 0.002, 0.8), 0.85)
     save("coins", shot(cut(828156, 0.0, 1.2), 0.002, 0.4), 0.85)
     save("roar", shot(cut(130568, 1.0, 6.0), 0.2, 2.5), 0.95)
+
+    music()
 
     t = np.arange(int(RATE * 0.42)) / RATE
     beat = np.zeros(len(t))
