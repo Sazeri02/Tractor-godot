@@ -56,4 +56,4 @@ A realistic 3D tractor-pulling simulator in Godot 4.8. Start with an old farm tr
 ## Commands
 - Checks: `godot --headless --path . -s tests/test_sim.gd`
 - Robot drivers: `godot --headless --path . -s tests/bots.gd` (add `-- --log` for second-by-second numbers)
-- Browser build: `tools/build_web.sh`, which writes `build/web/`. The playable page is a private Claude artifact holding those files. Update that artifact and do not make a new one. Visitors on a public link do not get the `.pck` file, so public sharing would need another host.
+- Browser build: `tools/build_web.sh`, which writes `build/web/`. The playable page is a private Claude artifact holding those files. Update that artifact and do not make a new one. That page refuses `.pck` files, so the build stores the game data as text in `game-data.json`.

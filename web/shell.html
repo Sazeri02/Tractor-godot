@@ -67,8 +67,16 @@ $GODOT_HEAD_INCLUDE
 				}
 			},
 		});
+		// tools/build_web.sh stores the game data as text. Turn it back into bytes.
+		const loadPack = async () => {
+			const response = await fetch('game-data.json');
+			if (!response.ok) throw new Error('the game data did not load (' + response.status + ')');
+			const text = atob((await response.json()).pack);
+			const bytes = Uint8Array.from(text, (letter) => letter.charCodeAt(0));
+			return engine.preloadFile(bytes.buffer, pack);
+		};
 		// Load first and start on a click, so the browser gives the game the keyboard and sound.
-		Promise.all([engine.init(config.executable), engine.preloadFile(pack, pack)]).then(() => {
+		Promise.all([engine.init(config.executable), loadPack()]).then(() => {
 			play.disabled = false;
 			play.textContent = 'Play';
 			play.focus();
