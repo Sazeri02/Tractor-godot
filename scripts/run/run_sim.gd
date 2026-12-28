@@ -144,6 +144,9 @@ func _rules(dt: float) -> void:
 	_work_parts(dt)
 	var feet := distance_feet()
 	pot += tractor_v * FEET * dt * 2.0 * pay() * (1.0 if past_mark else 0.5)
+	# The last ten feet: so slow that the sled may still win.
+	last_ten = not past_mark and mark - feet < 10.0 and tractor_v < 4.5
+	tension = move_toward(tension, 1.0 - (mark - feet) / 10.0 if last_ten else 0.0, 2.5 * dt)
 	if not past_mark and feet >= mark:
 		past_mark = true
 		tell("mark", {"words": "SAFE! NOW GET GREEDY"})
@@ -318,6 +321,7 @@ func _smash(loss: float, hot: float) -> void:
 
 
 func _ended() -> void:
+	last_ten = false
 	if outcome == Outcome.NONE:
 		outcome = Outcome.KEPT if past_mark else Outcome.SHORT
 	if outcome == Outcome.KEPT:
@@ -336,14 +340,15 @@ func _collide(dt: float) -> void:
 	_touch_wait = maxf(_touch_wait - dt, 0.0)
 	var aside := lane - rival.lane
 	var ahead := lead()
-	if absf(aside) >= TOUCH_WIDTH:
+	var width := TOUCH_WIDTH * (1.0 + rival.size) / 2.0
+	if absf(aside) >= width:
 		return
 	var side := 1.0 if aside >= 0.0 else -1.0
 	if absf(ahead) > TOUCH_LENGTH:
 		_rub_sled(side)
 		return
 	# Never inside each other.
-	var overlap := (TOUCH_WIDTH - absf(aside)) / 2.0
+	var overlap := (width - absf(aside)) / 2.0
 	lane = clampf(lane + side * overlap, -HALF_FIELD, HALF_FIELD)
 	rival.lane = clampf(rival.lane - side * overlap, -HALF_FIELD, HALF_FIELD)
 	if _touch_wait > 0.0 or rival.out:

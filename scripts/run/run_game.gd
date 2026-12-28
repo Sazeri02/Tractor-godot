@@ -13,6 +13,8 @@ const CAMERA_LOOKS := Vector3(-0.7, 0.9, -6.0)
 ## Seconds the end of a pull has the screen, and how soon a press may skip it.
 const AFTER_SECONDS := 2.6
 const AFTER_SKIP := 0.9
+## How fast time runs in the last ten feet before the mark.
+const LAST_TEN_SPEED := 0.5
 
 var tuning := Tuning.new()
 var profile := RunProfile.new()
@@ -25,6 +27,8 @@ var _rival: TractorView
 var _rival_sled: SledView
 var _kit: PartKit
 var _danger: EngineDanger
+var _look: RivalLook
+var _music := Music.new()
 var _things := TrackThings.new()
 var _fx := Fx.new()
 var _hud := RunHud.new()
@@ -63,6 +67,7 @@ func _ready() -> void:
 	add_child(_fx)
 	add_child(_hud)
 	add_child(_sound)
+	add_child(_music)
 	var stream := (load(Sound.FOLDER + "engine_load.wav") as AudioStreamWAV).duplicate() as AudioStreamWAV
 	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	stream.loop_end = roundi(stream.get_length() * stream.mix_rate)
@@ -146,6 +151,7 @@ func _build_tractors(data: Dictionary) -> void:
 	_rival.other_paint = Color(data.color)
 	_rival.number = data.number
 	add_child(_rival)
+	_look = RivalLook.dress(_rival, data.trick)
 	_rival_sled = SledView.new()
 	add_child(_rival_sled)
 
@@ -277,9 +283,10 @@ static func commas(number: int) -> String:
 
 func _process(delta: float) -> void:
 	var real := delta / maxf(Engine.time_scale, 0.01)
-	if _slow_left > 0.0 and Engine.time_scale > 0.1:
+	# Fx holds time still for a moment after a hit. Leave it alone until then.
+	if Engine.time_scale > 0.1:
 		_slow_left -= real
-		Engine.time_scale = 0.35 if _slow_left > 0.0 else 1.0
+		Engine.time_scale = 0.35 if _slow_left > 0.0 else (LAST_TEN_SPEED if _sim.last_ten else 1.0)
 	if _mode == Mode.AFTER and not _hud.paused:
 		_after += real
 		if _wreck_pending and _after > 0.25:
@@ -305,7 +312,9 @@ func _show(delta: float) -> void:
 	var running := _sim.phase == PullSim.Phase.PULLING
 	_kit.show_power(_sim.power if running else 0.0, _sim.heat_share(), delta)
 	_tractor.extra_shake = _danger.show_level(_sim.heat_share(), running, delta)
+	_look.show_flames(delta, foe.habit is RivalHabit.Fire and (foe.habit as RivalHabit.Fire).cooking)
 	_sound.show_sim(_sim, delta)
+	_music.set_tension(0.0 if not running else clampf(_sim.heat_share() * 0.6 + (0.4 if _sim.past_mark else 0.0), 0.0, 1.0))
 	_show_words()
 	_growl_along(delta)
 	_move_camera(delta)
@@ -343,7 +352,9 @@ func _show_words() -> void:
 	else:
 		var left := _sim.mark - _sim.distance_feet()
 		_hud.big = "%d FT TO GO" % ceili(maxf(left, 0.0))
-		_hud.big_color = HudStyle.INK
+		_hud.big_color = HudStyle.BAD if _sim.last_ten else HudStyle.INK
+		if _sim.last_ten:
+			_hud.beat = 1.0
 		_hud.small = "BEAT %s'S MARK OR THE RUN IS OVER" % run.rival().name if _sim.phase == PullSim.Phase.READY or teaching \
 				else "$%s" % commas(roundi(_sim.pot))
 		if _sim.phase == PullSim.Phase.READY:
@@ -389,9 +400,7 @@ func _react(event: Dictionary) -> void:
 			_fx.sound("coins", 0.6, 0.7)
 		"water", "steam":
 			color = Color("8fd4ff")
-			_fx.sound("sled", 0.6, 1.9)
-			if event.what == "steam":
-				Puffs.burst(_fx, _front(0.6), 0.7, 14, 3.5, 0.9, Puffs.ramp([Color(1, 1, 1, 0.7), Color(1, 1, 1, 0.45), Color(1, 1, 1, 0)]), -1.0)
+			_fx.steam(_front(0.6))
 		"blown":
 			color = HudStyle.BAD
 			_fx.blow_up(_front(0.6))
@@ -401,8 +410,7 @@ func _react(event: Dictionary) -> void:
 			if event.what == "saved":
 				_fx.blow_up(_front(0.4))
 			else:
-				_fx.kick(0.4)
-				_fx.sound("boom", 0.5, 1.6)
+				_fx.jets_lit(_tractor.position + Vector3(0, 1.8, 1.4))
 		"kept":
 			_fx.bank(_tractor.position + Vector3(0, 1.4, -1.0), roundi(_sim.pot))
 		"warning":
@@ -413,10 +421,10 @@ func _react(event: Dictionary) -> void:
 		"rub":
 			_fx.sound("clank1", 0.6)
 		"thrown":
-			_things.add_thrown(event.new_item, _rival.position)
+			_things.add_thrown(event.new_item, _rival.position, _fx)
 			_fx.sound("clank0", 0.7, 0.8)
 		"smoke":
-			_smoke_out(event.x)
+			_fx.smoke_screen(Vector3(0, 0, -event.x), 9.0)
 		"hit":
 			color = HudStyle.GOOD if event.mine else HudStyle.BAD
 			_fx.ram((_tractor.position + _rival.position) / 2.0 + Vector3(0, 0.9, 0), 1.0 if event.hooked else 0.5)
@@ -429,12 +437,6 @@ func _react(event: Dictionary) -> void:
 			_fx.sound("roar", 1.0)
 			_slow(0.4)
 	_hud.say(event.get("words", ""), color)
-
-
-func _smoke_out(x: float) -> void:
-	for i in 5:
-		Puffs.burst(_fx, Vector3(-4.0 + i * 2.0, 1.2, -x), 3.4, 9, 1.4, 3.2,
-				Puffs.ramp([Color(0.08, 0.08, 0.09, 0.9), Color(0.1, 0.1, 0.11, 0.8), Color(0.2, 0.2, 0.2, 0)]), -0.2)
 
 
 ## Just above the engine.
@@ -469,7 +471,7 @@ func _move_camera(delta: float) -> void:
 	_camera.position = _follow + CAMERA_AT * 1.08 + shake
 	_camera.look_at(_follow + CAMERA_LOOKS + shake * 0.5)
 	var tall := get_viewport().get_visible_rect().size.aspect() < 1.0
-	var wide := (50.0 if tall else 72.0) + minf(_sim.tractor_v, 22.0) + minf(_sim.boost, 14.0) * 0.6
+	var wide := (50.0 if tall else 72.0) + minf(_sim.tractor_v, 22.0) + minf(_sim.boost, 14.0) * 0.6 - 14.0 * _sim.tension
 	_camera.fov = wide if delta <= 0.0 else lerpf(_camera.fov, wide, 1.0 - exp(-4.0 * delta))
 
 

@@ -11,9 +11,7 @@ var _placed := Node3D.new()
 ## The rival's mark: a banner across the track.
 var _mark := Node3D.new()
 var _mark_words := Label3D.new()
-var _cloth: StandardMaterial3D
-## Things the rival threw, on their way: {node, from, to, left}.
-var _coming: Array[Dictionary] = []
+var _cloth: MeshInstance3D
 
 
 func _ready() -> void:
@@ -40,7 +38,6 @@ func _ready() -> void:
 
 func use(sim: RunSim) -> void:
 	_flying.clear()
-	_coming.clear()
 	for old in _placed.get_children():
 		old.queue_free()
 	for item in sim.items:
@@ -48,18 +45,18 @@ func use(sim: RunSim) -> void:
 	show_mark(sim)
 
 
-## Puts the banner where the mark is now, green once it is passed.
+## Puts the banner where the mark is now. The tractor tears it down on the way through.
 func show_mark(sim: RunSim) -> void:
 	_mark.position.z = -sim.mark_x() - 1.0
-	_mark_words.text = "SAFE" if sim.past_mark else "%d FT" % roundi(sim.mark)
-	_cloth.albedo_color = Color("2f9a3f") if sim.past_mark else Color("c4271c")
+	_mark_words.text = "%d FT" % roundi(sim.mark)
+	_cloth.visible = not sim.past_mark
+	_mark_words.visible = not sim.past_mark
 
 
 ## Something the rival threw: it flies in from the rival and lands on its spot.
-func add_thrown(item: Dictionary, from: Vector3) -> void:
+func add_thrown(item: Dictionary, from: Vector3, fx: Fx) -> void:
 	_build(item)
-	_coming.append({"node": item.node, "from": from + Vector3(0, 1.2, 0), "to": item.node.position, "left": 0.55})
-	item.node.position = from
+	fx.thrown(item.node, from + Vector3(0, 1.2, 0), item.node.position, 0.6)
 
 
 func _build(item: Dictionary) -> void:
@@ -143,21 +140,13 @@ func _process(delta: float) -> void:
 			piece.speed *= Vector3(0.6, -0.35, 0.6)
 			piece.spin *= 0.5
 	_flying = _flying.filter(func(p: Dictionary) -> bool: return is_instance_valid(p.node) and p.speed.length() > 0.4)
-	for thing in _coming:
-		if not is_instance_valid(thing.node):
-			continue
-		thing.left -= delta
-		var t := clampf(1.0 - thing.left / 0.55, 0.0, 1.0)
-		(thing.node as Node3D).position = (thing.from as Vector3).lerp(thing.to, t) + Vector3(0, sin(t * PI) * 2.6, 0)
-	_coming = _coming.filter(func(p: Dictionary) -> bool: return p.left > 0.0)
 
 
 func _build_mark() -> void:
 	add_child(_mark)
-	_cloth = Shapes.paint(Color("c4271c"), 0.9)
 	for side: float in [-1.0, 1.0]:
 		Shapes.post(_mark, 0.11, 5.4, Vector3(side * 5.5, 2.7, 0), Art.material("metal"))
-	Shapes.box(_mark, Vector3(11.0, 1.15, 0.08), Vector3(0, 4.75, 0), _cloth)
+	_cloth = Shapes.box(_mark, Vector3(11.0, 1.15, 0.08), Vector3(0, 4.75, 0), Shapes.paint(Color("c4271c"), 0.9))
 	Shapes.box(_mark, Vector3(11.0, 0.02, 0.35), Vector3(0, 0.012, 0), Shapes.paint(Color("fff6e2"), 1.0))
 	_mark_words.font = HudStyle.font()
 	_mark_words.font_size = 150
