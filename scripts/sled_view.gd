@@ -4,54 +4,51 @@ extends Node3D
 ## the front edge of the sled, which is where the distance is measured.
 
 ## Distance from the tractor's rear axle back to the sled's front edge with a tight chain.
-const FRONT_OFFSET := 2.6
-const LENGTH := 8.5
+const FRONT_OFFSET := 2.3
+const LENGTH := 5.6
+const WHEEL_RADIUS := 0.4
+const HITCH := Vector3(0, 0.45, -0.18)
+const LINK := 0.17
 
 var _box: Node3D
 var _wheels: Array[Node3D] = []
-var _chain: MeshInstance3D
+var _links: Array[MeshInstance3D] = []
 
 
 func _ready() -> void:
-	var yellow := Shapes.paint(Color(0.85, 0.62, 0.12), 0.5)
-	var steel := Shapes.paint(Color(0.36, 0.37, 0.4), 0.5)
-	var weight := Shapes.paint(Color(0.2, 0.27, 0.38), 0.6)
-	var rubber := Shapes.paint(Color(0.08, 0.08, 0.08), 0.95)
-	# Skid at the front, which carries more and more of the load.
-	Shapes.box(self, Vector3(2.3, 0.1, 2.8), Vector3(0, 0.06, 1.5), steel)
-	var lip := Shapes.box(self, Vector3(2.3, 0.1, 0.5), Vector3(0, 0.17, 0.0), steel)
-	lip.rotation.x = 0.5
+	Art.place(self, "SledFrame")
+	_box = Art.place(self, "SledBox")
 	for side: float in [-1.0, 1.0]:
-		var rail := Shapes.box(self, Vector3(0.16, 0.26, LENGTH), Vector3(side * 0.85, 0.85, LENGTH / 2.0 + 0.2), yellow)
-		rail.rotation.x = 0.04
-		Shapes.box(self, Vector3(0.14, 0.75, 0.14), Vector3(side * 0.85, 0.45, 0.7), yellow)
-		Shapes.box(self, Vector3(0.14, 0.75, 0.14), Vector3(side * 0.85, 0.45, 2.5), yellow)
-		for z: float in [LENGTH - 1.5, LENGTH - 0.4]:
-			var hub := Node3D.new()
-			hub.position = Vector3(side * 1.15, 0.48, z)
-			add_child(hub)
-			Shapes.wheel(hub, 0.48, 0.3, Vector3.ZERO, rubber)
-			Shapes.box(hub, Vector3(0.34, 0.5, 0.12), Vector3.ZERO, steel)
-			_wheels.append(hub)
-	_box = Node3D.new()
-	add_child(_box)
-	Shapes.box(_box, Vector3(1.9, 1.0, 1.7), Vector3(0, 0.62, 0), weight)
-	for x: float in [-0.6, 0.0, 0.6]:
-		Shapes.box(_box, Vector3(0.12, 1.06, 1.76), Vector3(x, 0.62, 0), yellow)
-	_chain = Shapes.box(self, Vector3(0.07, 0.07, 1.0), Vector3.ZERO, steel)
+		for z: float in [4.12, 4.97]:
+			_wheels.append(Art.place(self, "SledWheel", Vector3(side * 0.98, WHEEL_RADIUS, z)))
+	for i in 16:
+		_links.append(Art.place(self, "ChainLink"))
 
 
 func show_sim(sim: PullSim) -> void:
 	position.z = -sim.sled_x + FRONT_OFFSET
-	_box.position = Vector3(0, 0.96 - 0.03 * (1.0 - sim.box_progress()), lerpf(LENGTH - 0.9, 1.1, sim.box_progress()))
+	_box.position = Vector3(0, 1.13, lerpf(3.95, 1.1, sim.box_progress()))
 	for wheel in _wheels:
-		wheel.rotation.x = -sim.sled_x / 0.48
-	# The chain hangs low until it is pulled tight.
-	var from := Vector3(0, 0.22, 0)
-	var hook_height := maxf(0.52 - 0.75 * sin(sim.pitch), 0.12)
-	var to := Vector3(0, hook_height, -sim.tractor_x + 0.75 - position.z)
-	if sim.chain_force <= 0.0:
-		to.y -= 0.12
-	_chain.position = (from + to) / 2.0
-	_chain.scale.z = from.distance_to(to)
-	_chain.rotation.x = atan2(to.y - from.y, from.z - to.z)
+		wheel.rotation.x = -sim.sled_x / WHEEL_RADIUS
+	_lay_chain(sim)
+
+
+## Links from the sled to the tractor's drawbar, hanging low until pulled tight.
+func _lay_chain(sim: PullSim) -> void:
+	var pitch := maxf(sim.pitch, -0.03)
+	var hook := Vector3(0, TractorView.REAR_RADIUS, -sim.tractor_x - position.z) \
+			+ TractorView.HITCH.rotated(Vector3.RIGHT, pitch)
+	var sag := 0.02 if sim.chain_force > 0.0 else 0.22
+	var span := HITCH.distance_to(hook)
+	var count := clampi(ceili(span / LINK), 2, _links.size())
+	for i in _links.size():
+		var link := _links[i]
+		link.visible = i < count
+		if i >= count:
+			continue
+		var t := (i + 0.5) / count
+		var here := HITCH.lerp(hook, t) - Vector3(0, sag * 4.0 * t * (1.0 - t), 0)
+		var u := t + 0.02
+		var next := HITCH.lerp(hook, u) - Vector3(0, sag * 4.0 * u * (1.0 - u), 0)
+		var facing := Basis.looking_at(next - here)
+		link.transform = Transform3D(facing * Basis(Vector3.BACK, PI / 2.0 if i % 2 else 0.0), here)

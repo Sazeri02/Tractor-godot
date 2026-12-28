@@ -12,6 +12,8 @@ const RESTART_PAUSE := 0.8
 const REWIND_SECONDS := 1.3
 ## The ghost drives in its own lane, so the two tractors never overlap.
 const GHOST_LANE := -2.9
+## From the front corner the ghost shows beside the tractor. From the side it hides behind it.
+const RETAKE_VIEW := 1
 const SEARCH_MICROSECONDS := 7000
 
 var _mode := Mode.PULL
@@ -33,6 +35,7 @@ var _start_index := 0
 var _rewind_from := 0.0
 var _rewind_clock := 0.0
 var _panel := RetakePanel.new()
+var _view_before := 0
 
 @onready var _tractor: TractorView = $Tractor
 @onready var _sled: SledView = $Sled
@@ -64,6 +67,8 @@ func _ready() -> void:
 
 ## Starts a normal pull from the start line.
 func restart() -> void:
+	if _mode != Mode.PULL:
+		_camera.view = _view_before
 	_mode = Mode.PULL
 	_sim = PullSim.new(_tuning)
 	_history = RunHistory.new()
@@ -177,6 +182,8 @@ func _on_retake_pressed() -> void:
 		_ghost_history = _history
 		_ghost_feet = _sim.distance_feet()
 		_start_index = _finder.snapshot_index
+		_view_before = _camera.view
+		_camera.view = RETAKE_VIEW
 	_mode = Mode.REWIND
 	_hud.practice = true
 	_ghost.hide()

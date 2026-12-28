@@ -10,9 +10,9 @@ signal start_dragged(feet: float)
 
 var _offer := PanelContainer.new()
 var _offer_text := HudStyle.label(20)
-var _offer_button := HudStyle.button("Rewind and retake  (T)")
-var _title := HudStyle.label(26, "Retake practice")
-var _gap := HudStyle.label(34)
+var _offer_button := HudStyle.button("REWIND AND RETAKE  (T)")
+var _gap_tag := PanelContainer.new()
+var _gap := HudStyle.label(28)
 var _zone := PanelContainer.new()
 var _zone_from := HudStyle.label(20)
 var _zone_to := HudStyle.label(20)
@@ -29,7 +29,7 @@ func _ready() -> void:
 
 
 func hide_all() -> void:
-	for node: Control in [_offer, _title, _gap, _zone, _result]:
+	for node: Control in [_offer, _gap_tag, _zone, _result]:
 		node.hide()
 
 
@@ -53,7 +53,6 @@ func show_offer(start_feet: float, possible_feet: float, found: bool) -> void:
 ## The run is frozen at the starting point. The handle can be dragged to pick another.
 func show_ready(first_feet: float, start_feet: float, ghost_feet: float) -> void:
 	hide_all()
-	_title.show()
 	_zone.show()
 	_slider.editable = true
 	_slider.min_value = first_feet
@@ -61,7 +60,7 @@ func show_ready(first_feet: float, start_feet: float, ghost_feet: float) -> void
 	_slider.set_value_no_signal(start_feet)
 	_zone_from.text = "%d ft" % first_feet
 	_zone_to.text = "%d ft" % ghost_feet
-	_zone_note.text = "Drag to pick a start"
+	_zone_note.text = "PICK START"
 
 
 ## While pulling. The zone runs from the start of the retake to where the ghost stopped.
@@ -72,16 +71,16 @@ func show_progress(start_feet: float, feet: float, ghost_feet: float, gap_feet: 
 	_slider.set_value_no_signal(feet)
 	_zone_from.text = "%d ft" % start_feet
 	_zone_to.text = "%d ft" % ghost_feet
-	_zone_note.text = "Retry zone"
+	_zone_note.text = "RETRY ZONE"
 	_gap.text = "%+.1f ft" % gap_feet
-	_gap.add_theme_color_override("font_color", HudStyle.GHOST if gap_feet >= 0.0 else HudStyle.BAD.lightened(0.3))
-	_gap.show()
+	_gap_tag.self_modulate = HudStyle.TEAL if gap_feet >= 0.0 else HudStyle.BAD.lightened(0.25)
+	_gap_tag.show()
 
 
 func show_result(feet: float, ghost_feet: float) -> void:
 	var gap := feet - ghost_feet
 	_zone.hide()
-	_gap.hide()
+	_gap_tag.hide()
 	if gap > 0.05:
 		_result_title.text = "You beat your ghost!"
 		_result_text.text = "%.1f ft, which is %.1f ft further than last time." % [feet, gap]
@@ -99,20 +98,17 @@ func _build() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
-	for node: Label in [_title, _gap]:
-		node.add_theme_color_override("font_outline_color", Color(0.1, 0.06, 0.03, 0.9))
-		node.add_theme_constant_override("outline_size", 12)
+	# Under the distance, like a tag. The box is white so that it can be tinted.
+	_gap_tag.add_theme_stylebox_override("panel", HudStyle.slant(Color.WHITE))
+	_gap.add_theme_color_override("font_color", Color(0.08, 0.1, 0.12))
+	_gap_tag.add_child(_gap)
+	_gap_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_gap_tag)
+	_gap_tag.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_gap_tag.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_gap_tag.offset_top = 142
 
-	root.add_child(_title)
-	_title.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	_title.position = Vector2(20, 14)
-	_title.add_theme_color_override("font_color", HudStyle.ACCENT)
-	root.add_child(_gap)
-	_gap.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_gap.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_gap.offset_top = 150
-
-	_offer.add_theme_stylebox_override("panel", HudStyle.panel(Color(0.1, 0.07, 0.05, 0.88)))
+	_offer.add_theme_stylebox_override("panel", HudStyle.panel())
 	_place_bottom(root, _offer, -16)
 	var offer_list := VBoxContainer.new()
 	_offer.add_child(offer_list)
@@ -122,12 +118,15 @@ func _build() -> void:
 	offer_list.add_child(_offer_button)
 	_offer_button.pressed.connect(func() -> void: retake_pressed.emit())
 
-	# Sits above the wheelspin meter and the prompt.
 	var strip := HudStyle.panel()
 	strip.content_margin_top = 4
 	strip.content_margin_bottom = 4
 	_zone.add_theme_stylebox_override("panel", strip)
-	_place_bottom(root, _zone, -160)
+	root.add_child(_zone)
+	_zone.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_zone.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	root.resized.connect(_place_zone.bind(root))
+	_place_zone(root)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
 	_zone.add_child(row)
@@ -140,7 +139,7 @@ func _build() -> void:
 	for node: Control in [_zone_note, _zone_from, _slider, _zone_to]:
 		row.add_child(node)
 
-	_result.add_theme_stylebox_override("panel", HudStyle.panel(Color(0.1, 0.07, 0.05, 0.88)))
+	_result.add_theme_stylebox_override("panel", HudStyle.panel())
 	root.add_child(_result)
 	_result.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_result.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -150,9 +149,9 @@ func _build() -> void:
 	result_list.add_theme_constant_override("separation", 10)
 	_result.add_child(result_list)
 	_result_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var again := HudStyle.button("Retake again  (Space)")
+	var again := HudStyle.button("RETAKE AGAIN  >")
 	again.pressed.connect(func() -> void: retake_pressed.emit())
-	var fresh := HudStyle.button("New pull from the start  (R)")
+	var fresh := HudStyle.button("NEW PULL  (R)")
 	fresh.pressed.connect(func() -> void: new_pull_pressed.emit())
 	for node: Control in [_result_title, _result_text, again, fresh]:
 		result_list.add_child(node)
@@ -165,3 +164,11 @@ func _place_bottom(root: Control, panel: PanelContainer, bottom: float) -> void:
 	panel.offset_left = -320
 	panel.offset_right = 320
 	panel.offset_bottom = bottom
+
+
+## Between the grip bar and the throttle, or above the dial when the screen is narrow.
+func _place_zone(root: Control) -> void:
+	var narrow := root.size.x < 900.0
+	_zone.offset_left = 12 if narrow else 410
+	_zone.offset_right = -146
+	_zone.offset_bottom = -196 if narrow else -12

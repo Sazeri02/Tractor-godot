@@ -5,8 +5,8 @@ extends Control
 ## 0 to 1 while held, -1 when let go.
 signal dragged(value: float)
 
-const TOP := 74.0
-const BOTTOM := 18.0
+const TOP := 84.0
+const BOTTOM := 20.0
 
 var value := 0.0:
 	set(new_value):
@@ -29,11 +29,20 @@ func _value_at(y: float) -> float:
 
 func _draw() -> void:
 	draw_style_box(HudStyle.panel(), Rect2(Vector2.ZERO, size))
-	var font := get_theme_default_font()
-	draw_string(font, Vector2(0, 34), "%d%%" % roundi(value * 100.0), HORIZONTAL_ALIGNMENT_CENTER, size.x, 28, HudStyle.INK)
-	draw_string(font, Vector2(0, 58), "Throttle", HORIZONTAL_ALIGNMENT_CENTER, size.x, 18, HudStyle.INK)
+	var font := HudStyle.font()
+	draw_string(font, Vector2(0, 44), "%d%%" % roundi(value * 100.0), HORIZONTAL_ALIGNMENT_CENTER, size.x, 36, HudStyle.INK)
+	draw_string(font, Vector2(0, 66), "THROTTLE", HORIZONTAL_ALIGNMENT_CENTER, size.x, 17, HudStyle.INK)
 	var travel := size.y - TOP - BOTTOM
 	var filled := travel * value
-	draw_rect(Rect2(size.x / 2 - 28, TOP, 56, travel), Color(1, 1, 1, 0.16))
-	draw_rect(Rect2(size.x / 2 - 28, TOP + travel - filled, 56, filled), HudStyle.ACCENT)
-	draw_rect(Rect2(size.x / 2 - 36, TOP + travel - filled - 7, 72, 14), HudStyle.INK)
+	var wide := 64.0
+	draw_style_box(_bar(Color(1, 1, 1, 0.14)), Rect2((size.x - wide) / 2.0, TOP, wide, travel))
+	if filled > 2.0:
+		draw_style_box(_bar(HudStyle.ACCENT), Rect2((size.x - wide) / 2.0, TOP + travel - filled, wide, filled))
+	draw_style_box(_bar(HudStyle.INK), Rect2((size.x - 84.0) / 2.0, TOP + travel - filled - 8.0, 84.0, 16.0))
+
+
+func _bar(color: Color) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = color
+	box.set_corner_radius_all(8)
+	return box

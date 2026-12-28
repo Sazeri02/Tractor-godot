@@ -1,33 +1,49 @@
 class_name TrackView
 extends Node3D
-## Draws the dirt strip, the distance lines and a simple county fair around it.
+## Draws the dirt strip, the distance signs and the county fair around it, and sets
+## the light for day or dusk.
 
-const WIDTH := 9.0
+const WIDTH := 17.6
+const WALL_X := -9.0
+## The stretch of scenery, from behind the start to past the finish.
+const NEAR_Z := 30.0
+const FAR_Z := -150.0
 
 var _material := ShaderMaterial.new()
 var _image: Image
 var _texture: ImageTexture
+var _dusk_only: Array[Node3D] = []
+var _clouds := Node3D.new()
+# A fixed seed keeps the scenery the same every time. It never touches the physics.
+var _rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
+	_rng.seed = 4
 	_material.shader = preload("res://shaders/dirt.gdshader")
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(WIDTH, 150)
+	plane.size = Vector2(WIDTH + 12.0, NEAR_Z - FAR_Z + 20.0)
 	var strip := MeshInstance3D.new()
 	strip.mesh = plane
 	strip.material_override = _material
-	strip.position = Vector3(0, 0, -55)
+	# The dirt runs wider on the camera's side, where there is no wall.
+	strip.position = Vector3(6.0, 0, (NEAR_Z + FAR_Z) / 2.0)
 	add_child(strip)
 
 	var grass := PlaneMesh.new()
-	grass.size = Vector2(400, 500)
+	grass.size = Vector2(500, 600)
 	var field := MeshInstance3D.new()
 	field.mesh = grass
-	field.material_override = Shapes.paint(Color(0.33, 0.42, 0.2), 1.0)
-	field.position = Vector3(0, -0.04, -55)
+	field.material_override = Shapes.paint(Color("66793a"), 1.0)
+	field.position = Vector3(0, -0.03, -60)
 	add_child(field)
-	_build_lines()
-	_build_fair()
+
+	_build_wall_and_signs()
+	_build_bleachers()
+	_build_farm()
+	_build_sky_things()
+	_build_loose_dirt()
+	set_dusk(false)
 
 
 ## Call once when a run starts.
@@ -37,7 +53,7 @@ func use_track(track: Track) -> void:
 	_material.set_shader_parameter("data", _texture)
 	_material.set_shader_parameter("data_start", Track.START)
 	_material.set_shader_parameter("data_length", Track.LENGTH)
-	_material.set_shader_parameter("sled_start", -SledView.FRONT_OFFSET)
+	_material.set_shader_parameter("sled_start", -SledView.FRONT_OFFSET - SledView.LENGTH)
 
 
 func show_sim(sim: PullSim) -> void:
@@ -52,80 +68,126 @@ func show_sim(sim: PullSim) -> void:
 	_material.set_shader_parameter("sled_front", sim.sled_x - SledView.FRONT_OFFSET)
 
 
-func _build_lines() -> void:
+## Switches sky, sun and floodlights between the afternoon pull and the evening final.
+func set_dusk(dusk: bool) -> void:
+	var world := get_parent().get_node("WorldEnvironment") as WorldEnvironment
+	var environment := world.environment
+	var sky := environment.sky.sky_material as ProceduralSkyMaterial
+	sky.sky_top_color = Color("2c3566") if dusk else Color("5b9be0")
+	sky.sky_horizon_color = Color("d08a86") if dusk else Color("bfdcf2")
+	sky.ground_horizon_color = sky.sky_horizon_color
+	sky.ground_bottom_color = Color("2b2a33") if dusk else Color("6d7a48")
+	sky.sky_curve = 0.09
+	environment.ambient_light_color = Color("8c8ad0") if dusk else Color("c3d2ee")
+	environment.ambient_light_energy = 0.72 if dusk else 0.45
+	environment.fog_light_color = sky.sky_horizon_color
+	var sun := get_parent().get_node("Sun") as DirectionalLight3D
+	sun.rotation_degrees = Vector3(-24, 62, 0) if dusk else Vector3(-44, 55, 0)
+	sun.light_color = Color("ffc08a") if dusk else Color("fff0d6")
+	sun.light_energy = 0.55 if dusk else 0.72
+	for node in _dusk_only:
+		node.visible = dusk
+	Art.material("lamp_white").set_shader_parameter("glow", Color("ffdf9a") if dusk else Color.BLACK)
+	var cloud := Art.material("cloud")
+	cloud.set_shader_parameter("color", Color.BLACK)
+	cloud.set_shader_parameter("glow", Color("6a6396") if dusk else Color("f2f6fc"))
+
+
+func _spot(at: Vector3, turn := 0.0, size := 1.0) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, turn).scaled(Vector3.ONE * size), at)
+
+
+func _build_wall_and_signs() -> void:
+	var walls: Array[Transform3D] = []
+	var z := NEAR_Z
+	while z > FAR_Z:
+		walls.append(_spot(Vector3(WALL_X, 0, z)))
+		z -= 3.0
+	Art.scatter(self, "Wall", walls, true)
+
 	var chalk := Shapes.paint(Color(0.93, 0.92, 0.88), 1.0)
-	var gold := Shapes.paint(Color(0.95, 0.72, 0.15), 0.8)
 	for feet in range(0, 301, 50):
-		var z := -feet / PullSim.FEET + SledView.FRONT_OFFSET
-		var material := gold if feet == 300 else chalk
-		Shapes.box(self, Vector3(WIDTH, 0.01, 0.3 if feet == 300 else 0.12), Vector3(0, 0.006, z), material)
-		# Boards stand on the left, out of the camera's way. Only the finish has a pair.
-		for side: float in ([-1.0, 1.0] if feet == 300 else [-1.0]):
-			var x := side * (WIDTH / 2.0 + 0.9)
-			Shapes.post(self, 0.05, 1.5, Vector3(x, 0.75, z), chalk)
-			var sign_board := Shapes.box(self, Vector3(1.5, 0.75, 0.08), Vector3(x, 1.75, z), material)
-			var text := Label3D.new()
-			text.text = "START" if feet == 0 else ("FULL PULL" if feet == 300 else str(feet))
-			text.font_size = 60 if feet in [0, 300] else 110
-			text.pixel_size = 0.0045
-			text.modulate = Color(0.12, 0.1, 0.09)
-			text.outline_size = 0
-			text.position.z = 0.05
-			sign_board.add_child(text)
+		var line := -feet / PullSim.FEET + SledView.FRONT_OFFSET
+		if feet in [0, 300]:
+			Shapes.box(self, Vector3(WIDTH, 0.01, 0.22), Vector3(0, 0.006, line), chalk)
+		var at := Vector3(WALL_X + 0.35, 0, line)
+		Art.place(self, "Sign", at)
+		Art.label(self, "START" if feet == 0 else str(feet), at + Vector3(0.042, 1.74, 0), PI / 2.0,
+				0.27 if feet == 0 else 0.46)
+	Art.place(self, "Flag", Vector3(WALL_X + 0.5, 0, -300.0 / PullSim.FEET + SledView.FRONT_OFFSET - 0.9))
 
 
-func _build_fair() -> void:
-	var fence := Shapes.paint(Color(0.82, 0.8, 0.75))
-	var bench := Shapes.paint(Color(0.55, 0.56, 0.58))
-	for side: float in [-1.0, 1.0]:
-		var x := side * (WIDTH / 2.0 + 2.6)
-		for rail: float in [0.5, 0.95]:
-			Shapes.box(self, Vector3(0.06, 0.1, 130), Vector3(x, rail, -45), fence)
-		for i in 33:
-			Shapes.box(self, Vector3(0.12, 1.1, 0.12), Vector3(x, 0.55, 20 - i * 4.0), fence)
-	# Grandstand on the left, where the default camera looks.
-	for row in 6:
-		Shapes.box(self, Vector3(1.0, 0.45 * (row + 1), 60),
-				Vector3(-11.0 - row, 0.225 * (row + 1), -48), bench)
-	_build_crowd()
-	var tent_colors: Array[Color] = [Color(0.8, 0.25, 0.2), Color(0.9, 0.85, 0.75), Color(0.25, 0.45, 0.6)]
-	for i in 5:
-		var cone := CylinderMesh.new()
-		cone.top_radius = 0.1
-		cone.bottom_radius = 4.0
-		cone.height = 2.2
-		cone.radial_segments = 8
-		var tent := MeshInstance3D.new()
-		tent.mesh = cone
-		tent.material_override = Shapes.paint(tent_colors[i % 3])
-		tent.position = Vector3(20 + (i % 2) * 5, 3.6, 5 - i * 24)
-		add_child(tent)
-		Shapes.box(self, Vector3(5, 2.5, 5), tent.position + Vector3(0, -2.35, 0), fence)
-	for i in 5:
-		for x: float in [-19.0, 14.0]:
-			Shapes.post(self, 0.12, 11, Vector3(x, 5.5, 8 - i * 30), bench)
-			Shapes.box(self, Vector3(1.6, 0.7, 0.25), Vector3(x, 11, 8 - i * 30), fence)
+func _build_bleachers() -> void:
+	var people: Array[Array] = [[], [], [], [], [], []]
+	var stands: Array[Transform3D] = []
+	# [x, z, turn]. The far side faces the camera; a few more stand behind it.
+	var spots: Array[Vector3] = []
+	for z: float in [9.0, -9.0, -30.0, -51.0, -72.0, -93.0]:
+		spots.append(Vector3(-13.0, z, 0.0))
+	for z: float in [-20.0, -55.0, -90.0]:
+		spots.append(Vector3(20.0, z, PI))
+	for spot in spots:
+		var place := _spot(Vector3(spot.x, 0, spot.y), spot.z)
+		stands.append(place)
+		for row in 6:
+			for seat in 11:
+				if _rng.randf() < 0.17:
+					var at := Vector3(-row * 0.55, 0.42 + row * 0.33, -3.1 + seat * 0.62)
+					people[_rng.randi() % 6].append(place * _spot(at, _rng.randf_range(-0.2, 0.2)))
+	Art.scatter(self, "Bleacher", stands, true)
+	for i in people.size():
+		var seated: Array[Transform3D] = []
+		seated.assign(people[i])
+		Art.scatter(self, "Person%d" % i, seated)
 
 
-func _build_crowd() -> void:
-	var person := BoxMesh.new()
-	person.size = Vector3(0.35, 0.75, 0.42)
-	var material := Shapes.paint(Color.WHITE)
-	material.vertex_color_use_as_albedo = true
-	person.material = material
-	var crowd := MultiMesh.new()
-	crowd.transform_format = MultiMesh.TRANSFORM_3D
-	crowd.use_colors = true
-	crowd.mesh = person
-	crowd.instance_count = 420
-	# A fixed seed keeps the scenery the same every time. It never touches the physics.
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 4
-	for i in crowd.instance_count:
-		var row := i % 6
-		var at := Vector3(-11.1 - row, 0.45 * (row + 1) + 0.37, -19.0 - rng.randf() * 58.0)
-		crowd.set_instance_transform(i, Transform3D(Basis(), at))
-		crowd.set_instance_color(i, Color.from_hsv(rng.randf(), 0.45, rng.randf_range(0.35, 0.85)))
-	var node := MultiMeshInstance3D.new()
-	node.multimesh = crowd
-	add_child(node)
+func _build_farm() -> void:
+	# Corn in blocks, so the parts off screen are skipped.
+	var z := NEAR_Z
+	while z > FAR_Z:
+		var block: Array[Transform3D] = []
+		for i in 10:
+			for column in 3:
+				block.append(_spot(Vector3(-20.0 - column * 2.0, 0, z - i * 2.0),
+						(_rng.randi() % 4) * PI / 2.0, _rng.randf_range(0.9, 1.1)))
+		Art.scatter(self, "Corn", block)
+		z -= 20.0
+	for spot: Vector3 in [Vector3(-66, 0, -12), Vector3(-70, 0, -78), Vector3(-62, 0, -150)]:
+		Art.place(self, "Barn", spot, 0.25, 1.0, false)
+	for spot: Vector3 in [Vector3(-32, 0, -26), Vector3(-36, 0, 8), Vector3(-33, 0, -66), Vector3(-37, 0, -100)]:
+		Art.place(self, "Tent", spot, 0.0, 1.0, false)
+	var trees: Array[Transform3D] = []
+	for spot: Vector2 in [Vector2(-38, 18), Vector2(-44, -2), Vector2(-40, -34), Vector2(-46, -48),
+			Vector2(-39, -58), Vector2(-44, -86), Vector2(-41, -108), Vector2(-48, -122), Vector2(27, -36),
+			Vector2(30, -74), Vector2(-9, -126), Vector2(10, -135), Vector2(16, 22)]:
+		trees.append(_spot(Vector3(spot.x, 0, spot.y), _rng.randf() * TAU, _rng.randf_range(0.85, 1.25)))
+	Art.scatter(self, "Tree", trees)
+	var lines: Array[Transform3D] = []
+	for i in 7:
+		lines.append(_spot(Vector3(-105 - (i % 2) * 6, 0, 60 - i * 40), 0.0, 1.3))
+		lines.append(_spot(Vector3(70 + (i % 2) * 6, 0, 60 - i * 40), PI, 1.3))
+		lines.append(_spot(Vector3(-120 + i * 36, 0, -205 - (i % 2) * 8), PI / 2.0, 1.4))
+	Art.scatter(self, "Treeline", lines)
+	for z2: float in [14.0, -22.0, -58.0, -94.0]:
+		_dusk_only.append(Art.place(self, "Lights", Vector3(-16.5, 0, z2 - 5.0), 0.0, 1.0, false))
+
+
+func _build_sky_things() -> void:
+	add_child(_clouds)
+	for i in 34:
+		var around := TAU * i / 34.0 + _rng.randf() * 0.1
+		var at := Vector3(cos(around) * 230.0, _rng.randf_range(16.0, 62.0), sin(around) * 230.0 - 45.0)
+		var cloud := Art.place(_clouds, "Cloud", at, -around, _rng.randf_range(1.4, 2.8), false)
+		cloud.scale.y *= 0.6
+
+
+## Loose clods lying on the clay.
+func _build_loose_dirt() -> void:
+	var z := NEAR_Z
+	while z > FAR_Z:
+		var block: Array[Transform3D] = []
+		for i in 90:
+			var at := Vector3(_rng.randf_range(WALL_X + 0.3, WIDTH / 2.0 + 4.0), 0.012, z - _rng.randf() * 20.0)
+			block.append(_spot(at, _rng.randf() * TAU, _rng.randf_range(0.25, 0.7)))
+		Art.scatter(self, "Clod", block)
+		z -= 20.0
