@@ -14,6 +14,8 @@ extends RefCounted
 ## wherever that is. last_ten says when that has begun, and tension how close the end is.
 
 enum Phase { READY, PULLING, DONE }
+## How well a launch or the end of a boost was timed.
+enum Grade { NONE, EARLY, GOOD, PERFECT, LATE }
 enum Ending { NONE, FULL_PULL, SPUN_OUT, BOGGED_DOWN, BLOWN }
 
 const TICKS_PER_SECOND := 120
@@ -55,6 +57,30 @@ const PULLED_CLEAR := 8.0
 ## The last ten feet can only begin after the sled has moved this far, in metres.
 const ROLLING_START := 12.0
 const IMPACT_FADE := 0.4
+## While the gas is held on the start line, rev climbs from 0. Letting go in the green is
+## a perfect launch. At the limit the clutch drops by itself, so nobody gets stuck.
+const GREEN_FROM := 0.78
+const GREEN_TO := 1.0
+const GOOD_FROM := 0.5
+const GOOD_TO := 1.1
+const REV_LIMIT := 1.25
+## Less than this is a slip of the finger, not a launch.
+const REV_TAP := 0.1
+## The throttle stays open this long after the launch, so the player can press the gas again.
+const LAUNCH_HOLD := 0.7
+## Letting go of a boost while the heat is in this range is perfect.
+const SWEET_FROM := 0.7
+const SWEET_TO := 0.92
+const MAX_BOOSTS := 3
+const MAX_STREAK := 5
+## Dirt this good keeps a streak alive. A short slip is forgiven.
+const STREAK_QUALITY := 0.15
+const SLIP_ALLOWED := 0.3
+const SHOVE_FADE := 0.5
+## The launch pushes this much harder and longer than a boost, to jerk the sled loose.
+const LAUNCH_PUSH := 2.0
+## The packed dirt of the start pad is hard to dig up.
+const PAD_DIGGING := 0.15
 
 # Everything that changes during a run. STATE lists what get_state() saves.
 const STATE: PackedStringArray = [
@@ -63,6 +89,8 @@ const STATE: PackedStringArray = [
 	"stopped_for", "slip", "chain_force", "front_load", "rear_load",
 	"throttle", "steer", "lane", "yaw", "sled_lane", "boosting", "heat", "overheated", "blown",
 	"slowing", "last_ten", "tension", "bar_hit", "nose_hit", "engine_load",
+	"rev", "launch_grade", "launched_for", "boost_held", "boosts", "boosts_earned", "clean_for", "off_for",
+	"streak", "streak_fill", "streak_breaks", "release_count", "release_grade", "perfects", "shove", "last_chance",
 ]
 var tick := 0
 var phase := Phase.READY
@@ -106,6 +134,32 @@ var nose_hit := 0.0
 ## How hard the engine is working, 0 to 1.
 var engine_load := 0.0
 
+## Engine speed on the start line, see GREEN_FROM.
+var rev := 0.0
+var launch_grade := Grade.NONE
+var launched_for := 0.0
+var boost_held := false
+## Boosts in hand. Each press of the boost spends one.
+var boosts := 0
+## Counters like this one only go up during a run.
+var boosts_earned := 0
+## Seconds on and off the good dirt.
+var clean_for := 0.0
+var off_for := 0.0
+## 0 to MAX_STREAK. The higher it is, the faster the next boost fills up.
+var streak := 0
+## 0 to 1 toward the next boost.
+var streak_fill := 0.0
+var streak_breaks := 0
+## How many boosts have ended, how the last one was timed, and how many were perfect.
+var release_count := 0
+var release_grade := Grade.NONE
+var perfects := 0
+## A burst of extra push after a perfect launch or boost. It jumps to 1 and fades.
+var shove := 0.0
+## The last ten feet hand out one boost to a player who has none, once per run.
+var last_chance := false
+
 var track: Track
 
 # Worked out once per tick from the dirt under the two rear wheels.
@@ -144,10 +198,16 @@ var _boost_power: float
 var _boost_lift: float
 var _heat_rate: float
 var _strain: float
+var _shove_force: float
+var _fill_rate: float
+var _fill_bonus: float
+var _streak_step: float
+var _rev_seconds: float
 var _cool_rate: float
 var _dig_rate: float
 var _dug_loss: float
 var _dug_drag: float
+var _loose_drag: float
 var _sled_mass: float
 var _box_travel: float
 var _skid_start: float
@@ -186,6 +246,11 @@ func _init(tuning: Tuning) -> void:
 	_heat_rate = 1.0 / (tuning.num("boost", "seconds_to_overheat") * tuning.num("upgrades", "cooling"))
 	_strain = tuning.num("boost", "last_ten_heat")
 	_cool_rate = tuning.num("upgrades", "cooling") / tuning.num("boost", "seconds_to_cool")
+	_shove_force = tuning.num("boost", "shove_newtons")
+	_fill_rate = 1.0 / tuning.num("boost", "seconds_to_earn")
+	_fill_bonus = tuning.num("boost", "streak_bonus")
+	_streak_step = tuning.num("boost", "seconds_per_streak_level")
+	_rev_seconds = tuning.num("controls", "rev_seconds")
 	_radius = tuning.num("tires", "rear_radius_m")
 	_grip = tuning.num("tires", "peak_grip") * tuning.num("upgrades", "tire_grip")
 	_best_slip = tuning.num("tires", "best_wheelspin")
@@ -197,6 +262,7 @@ func _init(tuning: Tuning) -> void:
 	_dig_rate = tuning.num("dirt", "dig_rate")
 	_dug_loss = tuning.num("dirt", "dug_grip_loss")
 	_dug_drag = tuning.num("dirt", "dug_drag")
+	_loose_drag = tuning.num("dirt", "loose_drag")
 	_sled_mass = tuning.num("sled", "mass_kg")
 	_box_travel = tuning.num("sled", "box_travel_m")
 	_skid_start = tuning.num("sled", "skid_load_start")
@@ -219,13 +285,20 @@ func _init(tuning: Tuning) -> void:
 func step(controls: DriverControls) -> void:
 	var dt := 1.0 / TICKS_PER_SECOND
 	throttle = controls.throttle
-	if phase == Phase.READY and controls.launch:
-		phase = Phase.PULLING
+	shove = maxf(shove - dt / (SHOVE_FADE * _push_now()), 0.0)
+	if phase == Phase.READY:
+		_rev_up(controls.gas, dt)
+	elif phase == Phase.PULLING:
+		launched_for += dt
+		if launched_for < LAUNCH_HOLD:
+			throttle = 1.0
 	_turn(controls.steer, dt)
-	_run_engine_heat(controls.boost, dt)
+	_run_boost(controls.boost, dt)
 	_quality = (track.quality_at(tractor_x, lane - WHEEL_X) + track.quality_at(tractor_x, lane + WHEEL_X)) / 2.0
 	_dug = (track.dug_at(tractor_x, lane - WHEEL_X) + track.dug_at(tractor_x, lane + WHEEL_X)) / 2.0
 	_dig_amount = 0.0
+	if phase == Phase.PULLING:
+		_keep_streak(dt)
 	bar_hit = maxf(bar_hit - dt / IMPACT_FADE, 0.0)
 	nose_hit = maxf(nose_hit - dt / IMPACT_FADE, 0.0)
 	var old_sled_v := sled_v
@@ -255,20 +328,101 @@ func _turn(wanted: float, dt: float) -> void:
 	sled_lane = lerpf(sled_lane, lane, clampf(sled_v * dt / 3.0, 0.0, 1.0))
 
 
-## Boost makes far more power and far more heat.
-func _run_engine_heat(wants_boost: bool, dt: float) -> void:
-	boosting = wants_boost and phase == Phase.PULLING and not overheated and not blown and throttle > 0.5
+## The start line: hold the gas to rev, let go to drop the clutch.
+func _rev_up(gas: bool, dt: float) -> void:
+	if gas:
+		rev = minf(rev + dt / _rev_seconds, REV_LIMIT)
+		engine_speed = lerpf(_idle, _max_speed, rev / REV_LIMIT)
+	elif rev < REV_TAP:
+		rev = 0.0
+	if rev == 0.0 or (gas and rev < REV_LIMIT):
+		return
+	phase = Phase.PULLING
+	boosts = 1
+	if rev >= GREEN_FROM and rev <= GREEN_TO:
+		launch_grade = Grade.PERFECT
+		boosts = 2
+		shove = 1.0
+	elif rev >= GOOD_FROM and rev <= GOOD_TO:
+		launch_grade = Grade.GOOD
+		shove = 0.5
+	else:
+		launch_grade = Grade.EARLY if rev < GOOD_FROM else Grade.LATE
+
+
+func _push_now() -> float:
+	return LAUNCH_PUSH if launched_for < 1.0 else 1.0
+
+
+## A boost is one press. Heat climbs quickly while it is held: let go in the sweet spot for
+## a shove, or hold on too long and the engine overheats, or blows in the last ten feet.
+func _run_boost(held: bool, dt: float) -> void:
+	var pressed := held and not boost_held
+	boost_held = held
 	if boosting:
 		heat = minf(heat + _heat_rate * (_strain if last_ten else 1.0) * dt, 1.0)
+		if heat >= 1.0:
+			_end_boost(Grade.LATE)
+			_break_streak()
+			if last_ten:
+				blown = true
+			else:
+				overheated = true
+		elif phase == Phase.DONE:
+			boosting = false
+		elif not held:
+			if heat < SWEET_FROM:
+				_end_boost(Grade.EARLY)
+			elif heat > SWEET_TO:
+				_end_boost(Grade.LATE)
+			else:
+				_end_boost(Grade.PERFECT)
+				perfects += 1
+				shove = 1.0
+				# The engine breathes out, and the streak climbs a level.
+				heat *= 0.35
+				clean_for += _streak_step
 	else:
 		heat = maxf(heat - _cool_rate * dt, 0.0)
-	if heat >= 1.0:
-		if last_ten:
-			blown = true
-		else:
-			overheated = true
-	elif heat < COOL_ENOUGH:
-		overheated = false
+		if heat < COOL_ENOUGH:
+			overheated = false
+		if pressed and boosts > 0 and phase == Phase.PULLING and not overheated and not blown:
+			boosts -= 1
+			boosting = true
+
+
+func _end_boost(grade: Grade) -> void:
+	boosting = false
+	release_grade = grade
+	release_count += 1
+
+
+## Staying on the dark dirt earns boosts, faster and faster.
+func _keep_streak(dt: float) -> void:
+	if tractor_v < 1.0:
+		return
+	if _quality > STREAK_QUALITY:
+		off_for = 0.0
+		clean_for += dt
+	else:
+		off_for += dt
+		if off_for > SLIP_ALLOWED:
+			_break_streak()
+	streak = mini(int(clean_for / _streak_step), MAX_STREAK)
+	if off_for == 0.0:
+		streak_fill = minf(streak_fill + _fill_rate * (1.0 + _fill_bonus * streak) * dt, 1.0)
+	if streak_fill >= 1.0 and boosts < MAX_BOOSTS:
+		streak_fill = 0.0
+		boosts += 1
+		boosts_earned += 1
+
+
+func _break_streak() -> void:
+	if streak > 0:
+		streak_breaks += 1
+	streak = 0
+	clean_for = 0.0
+	streak_fill = 0.0
 
 
 ## Works out where the sled would stop the tractor if it kept slowing down like this.
@@ -280,6 +434,9 @@ func _watch_last_ten(dt: float) -> void:
 		last_ten = left < PULLED_CLEAR
 	elif sled_x > ROLLING_START:
 		last_ten = to_line < TEN_FEET or (stops_in < TEN_FEET and sled_v < 4.0)
+		if last_ten and boosts == 0 and not last_chance:
+			boosts = 1
+			last_chance = true
 	var wanted := lerpf(1.0, 0.25, clampf(left / TEN_FEET, 0.0, 1.0)) if last_ten else 0.0
 	tension = move_toward(tension, wanted, 2.5 * dt)
 
@@ -288,6 +445,8 @@ func _substep() -> void:
 	# --- Engine ---
 	if phase == Phase.DONE or blown:
 		throttle = 0.0
+		clutch = 0.0
+	elif phase == Phase.READY:
 		clutch = 0.0
 	elif phase == Phase.PULLING:
 		clutch = minf(clutch + DT / _clutch_time, 1.0)
@@ -322,7 +481,7 @@ func _substep() -> void:
 	# How quickly the force grows with wheel speed. Used to keep the fast-reacting wheel stable.
 	var stiffness := 2.0 * max_force / (_best_slip * reference) if absf(slip) < _best_slip else 0.0
 	if slip_speed > 0.0 and phase != Phase.READY:
-		_dig_amount += _dig_rate * slip_speed * (rear_load / (_mass * G)) * DT
+		_dig_amount += _dig_rate * lerpf(PAD_DIGGING, 1.0, clampf(sled_x / SPOOL_UP, 0.0, 1.0)) * slip_speed * (rear_load / (_mass * G)) * DT
 
 	# --- Clutch, engine and wheels ---
 	var wheel_inertia := WHEEL_INERTIA + DT * stiffness * _radius * _radius
@@ -346,11 +505,11 @@ func _substep() -> void:
 		chain_force = maxf(stretch * CHAIN_STIFFNESS + (tractor_v - sled_v) * CHAIN_DAMPING, 0.0)
 
 	# --- Tractor ---
-	var drag := (_mass * G) * _rolling + rear_load * _dug_drag * _dug
+	var drag := _mass * G * (_rolling + _loose_drag * maxf(-_quality, 0.0)) + rear_load * _dug_drag * _dug
 	if phase == Phase.DONE:
 		drag += _mass * 2.5
 	var old_v := tractor_v
-	tractor_v = _with_friction(tractor_v, drive - chain_force, drag, _mass)
+	tractor_v = _with_friction(tractor_v, drive + _shove_force * _push_now() * shove - chain_force, drag, _mass)
 	var acceleration := (tractor_v - old_v) / DT
 	tractor_x += tractor_v * DT
 
@@ -384,7 +543,7 @@ func _engine_torque() -> float:
 	var lugging := 1.0 - smoothstep(0.6, 1.3, engine_speed / _peak_speed)
 	engine_load = clampf(throttle * (0.55 + 0.35 * lugging) + (0.2 if boosting else 0.0), 0.0, 1.0)
 	if boosting:
-		# The turbo needs a few metres to spool up, or every boosted start would dig a hole.
+		# Boost grows over the first metres, or every boosted start would dig a hole.
 		full *= lerpf(1.0, _boost_power, clampf(sled_x / SPOOL_UP, 0.0, 1.0))
 	elif overheated:
 		full *= OVERHEATED_POWER

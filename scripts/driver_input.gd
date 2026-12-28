@@ -73,8 +73,7 @@ func steer() -> float:
 
 
 func controls() -> DriverControls:
-	# The first touch of the gas starts the pull. The clutch looks after itself.
-	return DriverControls.make(throttle, steer(), boost_held(), throttle > 0.0)
+	return DriverControls.make(throttle, steer(), boost_held(), gas_held())
 
 
 ## Call once per physics tick.
