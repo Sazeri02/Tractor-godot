@@ -7,7 +7,7 @@ extends Camera3D
 const VIEWS: Array[Array] = [
 	[Vector3(13.6, 2.8, 0.4), Vector3(0, 1.58, 0.4)],
 	[Vector3(12.0, 5.6, -3.6), Vector3(-2.6, 1.0, 1.4)],
-	[Vector3(7.2, 5.0, 12.6), Vector3(-1.4, 0.4, 1.4)],
+	[Vector3(8.8, 5.1, 15.2), Vector3(-1.4, 1.7, 1.4)],
 ]
 ## How wide each view looks, in degrees. Width is held, so phones see the whole rig.
 const WIDTHS: Array[float] = [63.0, 60.0, 56.0]

@@ -62,6 +62,6 @@ static func button(text: String) -> Button:
 	for state: String in ["normal", "hover", "pressed"]:
 		var shade := ACCENT.lightened(0.15) if state == "hover" else ACCENT
 		node.add_theme_stylebox_override(state, panel(shade.darkened(0.15) if state == "pressed" else shade))
-	for state: String in ["font_color", "font_hover_color", "font_pressed_color"]:
+	for state: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		node.add_theme_color_override(state, Color(0.13, 0.08, 0.04))
 	return node

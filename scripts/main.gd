@@ -1,11 +1,20 @@
 extends Node3D
-## Runs the game: reads the driver, steps the physics and updates the picture.
+## Runs a pull: reads the driver, steps the physics and updates the picture.
+##
+## game.gd puts it in the tree for one county fair. It sets tuning and tractor_number
+## first, then calls start_pull() for each of the pulls.
 ##
 ## A normal pull is mode PULL. After it, the player can retake it: the run rewinds to
 ## just before the biggest mistake (REWIND), waits there (READY), and carries on beside a
 ## ghost that repeats the original attempt (RETAKE).
 
 enum Mode { PULL, REWIND, READY, RETAKE }
+
+## A pull that counts has ended.
+signal pull_finished(feet: float)
+## The player is done looking at this pull and wants to move on.
+signal next_requested
+signal garage_requested
 
 ## After a run ends, a fresh press of the gas starts the next one, but not before this.
 const RESTART_PAUSE := 0.8
@@ -14,14 +23,20 @@ const REWIND_SECONDS := 1.3
 const GHOST_LANE := -5.0
 ## From the front corner the ghost shows beside the tractor. From the side it hides behind it.
 const RETAKE_VIEW := 1
+## The evening final is seen from over the sled.
+const FINAL_VIEW := 2
 const SEARCH_MICROSECONDS := 7000
 
+## Holds the setup chosen in the garage.
+var tuning := Tuning.new()
+var tractor_number := 17
+
 var _mode := Mode.PULL
-var _tuning := Tuning.new()
+## This pull's distance is on the score card, so it cannot be driven again.
+var _counted := false
 var _sim: PullSim
 var _history: RunHistory
 var _driver := DriverInput.new()
-var _best_feet := 0.0
 var _done_for := 0.0
 var _gas_let_go := false
 
@@ -47,32 +62,51 @@ var _view_before := 0
 
 func _ready() -> void:
 	Engine.physics_ticks_per_second = PullSim.TICKS_PER_SECOND
-	add_child(ScreenFit.new())
 	add_child(_sound)
-	_driver.setup(_tuning)
+	_driver.setup(tuning)
 	add_child(_driver)
 	_driver.restart_pressed.connect(restart)
 	_driver.retake_pressed.connect(_on_retake_pressed)
 	_driver.camera_pressed.connect(_camera.next_view)
+	_tractor.set_number(tractor_number)
+	_ghost.number = tractor_number
 	_ghost.ghost = true
 	_ghost.position.x = GHOST_LANE
 	add_child(_ghost)
-	_hud.setup(_tuning)
+	_hud.setup(tuning)
 	_hud.restart_pressed.connect(restart)
+	_hud.garage_pressed.connect(func() -> void: garage_requested.emit())
 	_hud.throttle_dragged.connect(_driver.hold_slider)
 	add_child(_panel)
 	_panel.retake_pressed.connect(_on_retake_pressed)
 	_panel.new_pull_pressed.connect(restart)
 	_panel.start_dragged.connect(_move_start)
-	restart()
+	start_pull(1, 3)
 
 
-## Starts a normal pull from the start line.
+## Moves on once this pull has counted. Until then there is no starting over.
 func restart() -> void:
+	if _counted:
+		next_requested.emit()
+
+
+## Starts a pull from the start line. The last one is the final, at dusk.
+func start_pull(pull: int, pulls: int) -> void:
+	var final := pull == pulls
+	_counted = false
+	_hud.set_event("COUNTY FINAL" if final else "COUNTY FAIR", "PULL %d / %d" % [pull, pulls])
+	var next_words := "SEE RESULTS  >" if final else "NEXT PULL  >"
+	_hud.set_next_words(next_words)
+	_panel.set_next_words(next_words)
+	_track.set_dusk(final)
 	if _mode != Mode.PULL:
 		_camera.view = _view_before
+	if final:
+		_camera.view = FINAL_VIEW
+	elif pull == 1:
+		_camera.view = 0
 	_mode = Mode.PULL
-	_sim = PullSim.new(_tuning)
+	_sim = PullSim.new(tuning)
 	_history = RunHistory.new()
 	_finder = null
 	_ghost.hide()
@@ -144,8 +178,9 @@ func _finish_run() -> void:
 		_panel.show_result(_sim.distance_feet(), _ghost_feet)
 		return
 	# A retake is practice, so only full pulls count as a best.
-	_best_feet = maxf(_best_feet, _sim.distance_feet())
-	_finder = MistakeFinder.new(_history, _tuning, _sim.distance_feet())
+	_counted = true
+	pull_finished.emit(_sim.distance_feet())
+	_finder = MistakeFinder.new(_history, tuning, _sim.distance_feet())
 	_panel.show_searching()
 
 
@@ -171,6 +206,12 @@ func _process(delta: float) -> void:
 	if _mode == Mode.REWIND:
 		_rewind(delta)
 	_show(delta)
+
+
+## Takes the pull's own display off the screen, under the results.
+func hide_display() -> void:
+	_hud.hide()
+	_panel.hide()
 
 
 # --- Retake ---
@@ -221,7 +262,7 @@ func _move_start(feet: float) -> void:
 
 func _start_retake() -> void:
 	_mode = Mode.RETAKE
-	_ghost_sim = PullSim.new(_tuning)
+	_ghost_sim = PullSim.new(tuning)
 	_ghost_sim.set_state(_ghost_history.snapshot(_start_index))
 	_ghost.show()
 	_begin_run()
@@ -234,7 +275,7 @@ func _show(delta: float) -> void:
 	_camera.show_sim(_sim, delta)
 	_sound.show_sim(_sim, delta)
 	_hud.waiting = _mode in [Mode.REWIND, Mode.READY]
-	_hud.show_sim(_sim, _best_feet, delta)
+	_hud.show_sim(_sim, delta)
 	if _mode == Mode.RETAKE:
 		_ghost.show_sim(_ghost_sim)
 		if _sim.phase != PullSim.Phase.DONE:

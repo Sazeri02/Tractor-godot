@@ -3,6 +3,8 @@ extends CanvasLayer
 ## Everything on screen: distance, what to do right now, the wheelspin meter and the result.
 
 signal restart_pressed
+## Chosen on the pause screen.
+signal garage_pressed
 ## 0 to 1 while the on-screen throttle is held, -1 when it is let go.
 signal throttle_dragged(value: float)
 
@@ -33,6 +35,10 @@ var _result_title := HudStyle.label(44)
 var _result_distance := HudStyle.label(30)
 var _result_advice := HudStyle.label(22)
 var _pause := HudStyle.label(40, "Paused\nClick to carry on")
+var _garage := HudStyle.button("BACK TO GARAGE")
+var _again := HudStyle.button("NEXT PULL  >")
+var _event_name := "COUNTY FAIR"
+var _pull_name := "PULL 1 / 3"
 var _full_pull: float
 var _best_slip: float
 var _spinning_for := 0.0
@@ -46,12 +52,21 @@ func setup(tuning: Tuning) -> void:
 	_build()
 
 
-func show_sim(sim: PullSim, best_feet: float, delta: float) -> void:
+func set_event(event_name: String, pull_name: String) -> void:
+	_event_name = event_name
+	_pull_name = pull_name
+
+
+func set_next_words(words: String) -> void:
+	_again.text = words
+
+
+func show_sim(sim: PullSim, delta: float) -> void:
 	_distance.text = "%.1f ft" % sim.distance_feet()
 	_progress.value = sim.distance_feet()
 	_percent.text = "%d%%" % floori(clampf(sim.distance_feet() / _full_pull, 0.0, 1.0) * 100.0)
-	_event.text = "RETAKE" if practice else "COUNTY FAIR"
-	_best.text = "PRACTICE" if practice else "BEST %.1f ft" % best_feet if best_feet > 0.0 else "PRACTICE PULL"
+	_event.text = "RETAKE" if practice else _event_name
+	_best.text = "PRACTICE" if practice else _pull_name
 	var pulling := sim.phase == PullSim.Phase.PULLING
 	var running := sim.phase != PullSim.Phase.DONE
 	_dial.visible = running
@@ -76,6 +91,7 @@ func show_sim(sim: PullSim, best_feet: float, delta: float) -> void:
 
 func show_paused(paused: bool) -> void:
 	_pause.visible = paused
+	_garage.visible = paused
 
 
 func _set_paused(paused: bool) -> void:
@@ -216,9 +232,8 @@ func _build() -> void:
 	_result.add_child(words)
 	_result_distance.add_theme_color_override("font_color", HudStyle.ACCENT)
 	_result_advice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var again := HudStyle.button("PULL AGAIN  >")
-	again.pressed.connect(func() -> void: restart_pressed.emit())
-	for node: Control in [_result_title, _result_distance, _result_advice, again]:
+	_again.pressed.connect(func() -> void: restart_pressed.emit())
+	for node: Control in [_result_title, _result_distance, _result_advice, _again]:
 		words.add_child(node)
 
 	var pause_button := PauseButton.new()
@@ -249,6 +264,16 @@ func _build() -> void:
 	shade.bg_color = Color(0.05, 0.05, 0.08, 0.6)
 	_pause.add_theme_stylebox_override("normal", shade)
 	_pause.hide()
+
+	root.add_child(_garage)
+	_garage.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_garage.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_garage.offset_top = 80
+	_garage.offset_bottom = 140
+	_garage.pressed.connect(func() -> void:
+		_set_paused(false)
+		garage_pressed.emit())
+	_garage.hide()
 
 
 func _sign(root: Control, at: Vector2) -> PanelContainer:
