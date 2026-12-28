@@ -49,7 +49,6 @@ func show_sim(sim: PullSim) -> void:
 		spray.initial_velocity_max = 2.0 + slip_speed * 1.6
 	# Black smoke when the throttle is open and the engine is being dragged down.
 	var strain := sim.throttle * clampf(1.6 - sim.engine_rpm() / 1700.0, 0.0, 1.0)
-	_smoke.emitting = sim.engine_alive
 	_smoke.initial_velocity_min = 1.0 + sim.throttle * 3.0
 	_smoke.initial_velocity_max = 1.5 + sim.throttle * 4.0
 	_smoke_material.albedo_color = Color(0.1, 0.1, 0.1, 0.08 + 0.2 * sim.throttle + 0.5 * strain)

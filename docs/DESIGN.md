@@ -39,6 +39,8 @@ A realistic 3D tractor-pulling simulator in Godot 4.8. Start with an old farm tr
 
 ## How the pull is built
 - `PullSim` is the whole run as plain numbers, with no graphics. It moves only through `step(throttle, launch)`, 120 times a second, and uses no randomness.
+- Driving is one button: hold for gas, let go to ease off. Thomas found the first version, with a sticky lever and a clutch key, unplayable (2026-12-28). The clutch works itself and the engine cannot stall. Keep it to one button.
+- After a run ends, a fresh press of the gas starts the next one, so a player never needs a second key.
 - `RunRecording` stores the driver's inputs. Feeding them to a new `PullSim` repeats the run exactly. `get_state()` and `set_state()` jump to any moment. Step 2 builds on these.
 - `TractorView`, `SledView` and `TrackView` only draw the `PullSim` they are given. A ghost can be a second pair of views on a second `PullSim`.
 - Any change to `PullSim` or `tuning.cfg` changes how old recordings play back, so saved recordings will need a version number.
@@ -48,10 +50,11 @@ A realistic 3D tractor-pulling simulator in Godot 4.8. Start with an old farm tr
 
 | Driver | Distance |
 |---|---|
-| Full throttle all the way | 100 to 150 ft |
-| Half throttle all the way | 150 to 180 ft |
-| Watches wheelspin, with human reactions | 260 to 290 ft |
-| Near-perfect throttle | 300 ft, barely |
+| Holds the gas all the way | 150 to 230 ft |
+| Lets go late when the wheels spin | 210 to 250 ft |
+| Lets go fairly quickly | 250 to 280 ft |
+| Lets go quickly | 270 to 295 ft |
+| Near-perfect throttle | 300 ft |
 
 ## Commands
 - Checks: `godot --headless --path . -s tests/test_sim.gd`

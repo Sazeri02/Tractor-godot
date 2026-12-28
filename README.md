@@ -2,11 +2,11 @@
 
 A 3D tractor-pulling game made in Godot 4.8. Drag the sled as far as you can. 300 feet is a full pull.
 
-| Key | What it does |
+| Control | What it does |
 |---|---|
-| W / S or Up / Down | Open or ease the throttle. It stays where you leave it. You can also drag the lever. |
-| Space | Let out the clutch and go |
-| R | Start again |
+| Hold Space, W or Up | Gas. Let go when the wheels spin, then hold again. |
+| Hold the throttle on screen | Gas at exactly that amount, with a mouse or finger |
+| R or Enter | Start again |
 | C | Change the camera |
 
 - The plan and how the code fits together: [docs/DESIGN.md](docs/DESIGN.md)

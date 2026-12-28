@@ -58,9 +58,14 @@ func _rewind_matches() -> void:
 func _driving_matters() -> void:
 	var tuning := Tuning.new()
 	var feet := {}
-	for bot: String in ["mash", "half", "human", "expert"]:
+	for bot: String in ["floor", "learner", "good", "expert"]:
 		feet[bot] = Bots.drive(bot, tuning).distance_feet()
 	print("      ", feet)
-	_check(feet["mash"] < feet["human"] - 40.0, "flooring it is much worse than managing wheelspin")
-	_check(feet["half"] < feet["human"] - 40.0, "timid driving is much worse too")
+	_check(feet["floor"] > 100.0, "just holding the gas still gives a real run")
+	_check(feet["floor"] < feet["learner"] - 40.0, "letting go when the wheels spin goes much further")
+	_check(feet["good"] > feet["learner"], "quicker reactions go further still")
 	_check(feet["expert"] > 290.0, "a full pull is within reach")
+	var start := PullSim.new(tuning)
+	for i in 4 * PullSim.TICKS_PER_SECOND:
+		start.step(minf(i / 72.0, 1.0), true)
+	_check(start.distance_feet() > 15.0, "the tractor gets going within four seconds (%.0f ft)" % start.distance_feet())
