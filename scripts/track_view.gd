@@ -28,6 +28,9 @@ func _ready() -> void:
 	_material.shader = preload("res://shaders/dirt.gdshader")
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(WIDTH + 12.0, NEAR_Z - FAR_Z + 20.0)
+	# Many small pieces, because a graphics card places the middle of a huge one less exactly.
+	plane.subdivide_width = 5
+	plane.subdivide_depth = 49
 	var strip := MeshInstance3D.new()
 	strip.mesh = plane
 	strip.material_override = _material
@@ -35,13 +38,8 @@ func _ready() -> void:
 	strip.position = Vector3(6.0, 0, (NEAR_Z + FAR_Z) / 2.0)
 	add_child(strip)
 
-	var grass := PlaneMesh.new()
-	grass.size = Vector2(500, 600)
-	var field := MeshInstance3D.new()
-	field.mesh = grass
-	field.material_override = Shapes.paint(Color("66793a"), 1.0)
-	field.position = Vector3(0, -0.03, -60)
-	add_child(field)
+	_build_grass(Rect2(strip.position.x - plane.size.x / 2.0, strip.position.z - plane.size.y / 2.0,
+			plane.size.x, plane.size.y))
 
 	_build_wall_and_signs()
 	_build_bleachers()
@@ -49,6 +47,27 @@ func _ready() -> void:
 	_build_sky_things()
 	_build_loose_dirt()
 	set_dusk(false)
+
+
+## Grass all around the dirt, but not under it. Two large surfaces that close together can
+## swap places on some graphics cards, and then the track turns green.
+func _build_grass(dirt: Rect2) -> void:
+	var paint := Shapes.paint(Color("66793a"), 1.0)
+	var land := Rect2(-250, -360, 500, 600)
+	# It reaches a little under the edge, so no gap can show.
+	var hole := dirt.grow(-0.3)
+	for piece: Rect2 in [
+			Rect2(land.position.x, land.position.y, hole.position.x - land.position.x, land.size.y),
+			Rect2(hole.end.x, land.position.y, land.end.x - hole.end.x, land.size.y),
+			Rect2(hole.position.x, land.position.y, hole.size.x, hole.position.y - land.position.y),
+			Rect2(hole.position.x, hole.end.y, hole.size.x, land.end.y - hole.end.y)]:
+		var grass := PlaneMesh.new()
+		grass.size = piece.size
+		var field := MeshInstance3D.new()
+		field.mesh = grass
+		field.material_override = paint
+		field.position = Vector3(piece.get_center().x, -0.03, piece.get_center().y)
+		add_child(field)
 
 
 ## Call once when a run starts, and after every jump to another moment.
