@@ -21,6 +21,7 @@ var _last_feet := 0.0
 var _next_rattle := 0.0
 var _next_beat := 0.0
 var _was_last_ten := false
+var _was_blown := false
 var _last_hit := 0.0
 
 
@@ -114,6 +115,11 @@ func show_sim(sim: PullSim, delta: float) -> void:
 		play("heart", 0.7 + 0.3 * tension, 1.0 + tension * 0.15)
 		_next_beat = lerpf(0.85, 0.4, tension)
 
+	var gone := Feel.flag(sim, "blown")
+	if gone and not _was_blown:
+		play("thud", 1.0, 0.55)
+		play("clank0", 1.0, 0.5)
+	_was_blown = gone
 	_chain(sim, pulling, delta)
 	_impacts(sim)
 
@@ -125,7 +131,6 @@ func show_sim(sim: PullSim, delta: float) -> void:
 				play("cheer", 1.0)
 				play("horn", 0.8, 1.12)
 			elif Feel.blown(sim):
-				play("thud", 1.0, 0.6)
 				play("groan", 0.9)
 			elif feet > 220.0:
 				play("cheer", 0.6, 0.94)
