@@ -10,7 +10,10 @@ const WALL_X := -9.0
 const BUMP_WIDTH := 4.3
 const LANES: Array[float] = [0.0, -4.9]
 const NEAR_Z := 30.0
-const FAR_Z := -150.0
+## How far the scenery reaches past the start. Set it before adding to the scene.
+@export var far_z := -150.0
+## The last distance sign, in feet.
+@export var last_sign := 300
 
 var _material := ShaderMaterial.new()
 ## Dirt quality and digging, one dot per cell of the Track.
@@ -20,6 +23,7 @@ var _dirt_texture: ImageTexture
 var _trail := PackedByteArray()
 var _trail_texture: ImageTexture
 var _last_row := 0
+var _rows := 500
 var _dusk_only: Array[Node3D] = []
 var _clouds := Node3D.new()
 var _bumps := Node3D.new()
@@ -31,15 +35,15 @@ func _ready() -> void:
 	_rng.seed = 4
 	_material.shader = preload("res://shaders/dirt.gdshader")
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(WIDTH + 12.0, NEAR_Z - FAR_Z + 20.0)
+	plane.size = Vector2(WIDTH + 12.0, NEAR_Z - far_z + 20.0)
 	# Many small pieces, because a graphics card places the middle of a huge one less exactly.
 	plane.subdivide_width = 5
-	plane.subdivide_depth = 49
+	plane.subdivide_depth = int((NEAR_Z - far_z) / 4.0)
 	var strip := MeshInstance3D.new()
 	strip.mesh = plane
 	strip.material_override = _material
 	# The dirt runs wider on the camera's side, where there is no wall.
-	strip.position = Vector3(6.0, 0, (NEAR_Z + FAR_Z) / 2.0)
+	strip.position = Vector3(6.0, 0, (NEAR_Z + far_z) / 2.0)
 	add_child(strip)
 
 	_build_grass(Rect2(strip.position.x - plane.size.x / 2.0, strip.position.z - plane.size.y / 2.0,
@@ -76,19 +80,21 @@ func _build_grass(dirt: Rect2) -> void:
 
 ## Call once when a run starts, and after every jump to another moment.
 func use_track(track: Track) -> void:
-	_cells.resize(Track.ROWS * Track.COLUMNS * 2)
+	_rows = track.rows
+	_last_row = 0
+	_cells.resize(_rows * Track.COLUMNS * 2)
 	for i in track.quality.size():
 		# Soft dirt is dark and wet, firm dirt is pale.
 		_cells[i * 2] = int((0.5 - track.quality[i] * 0.5) * 255.0)
 		_cells[i * 2 + 1] = int(track.dug[i] * 255.0)
-	_trail.resize(Track.ROWS * 2)
+	_trail.resize(_rows * 2)
 	_dirt_texture = ImageTexture.create_from_image(_dirt_image())
 	_trail_texture = ImageTexture.create_from_image(_trail_image())
 	_build_bumps(track)
 	_material.set_shader_parameter("data", _dirt_texture)
 	_material.set_shader_parameter("trail", _trail_texture)
 	_material.set_shader_parameter("data_start", Track.START)
-	_material.set_shader_parameter("data_length", Track.LENGTH)
+	_material.set_shader_parameter("data_length", track.length)
 	_material.set_shader_parameter("data_left", Track.LEFT)
 	_material.set_shader_parameter("data_width", Track.COLUMNS * Track.COLUMN_WIDTH)
 	_material.set_shader_parameter("sled_start", -SledView.FRONT_OFFSET - SledView.LENGTH)
@@ -174,7 +180,7 @@ func show_sim(sim: PullSim) -> void:
 			_cells[i * 2 + 1] = int(sim.track.dug[i] * 255.0)
 	var across := 127
 	# Everything ahead is marked as not driven on yet, which also cleans up after a rewind.
-	for r in range(mini(_last_row, row), Track.ROWS):
+	for r in range(mini(_last_row, row), _rows):
 		_trail[r * 2] = across
 		_trail[r * 2 + 1] = 255 if r <= row else 0
 	_last_row = row
@@ -184,11 +190,11 @@ func show_sim(sim: PullSim) -> void:
 
 
 func _dirt_image() -> Image:
-	return Image.create_from_data(Track.COLUMNS, Track.ROWS, false, Image.FORMAT_RG8, _cells)
+	return Image.create_from_data(Track.COLUMNS, _rows, false, Image.FORMAT_RG8, _cells)
 
 
 func _trail_image() -> Image:
-	return Image.create_from_data(1, Track.ROWS, false, Image.FORMAT_RG8, _trail)
+	return Image.create_from_data(1, _rows, false, Image.FORMAT_RG8, _trail)
 
 
 ## Switches sky, sun and floodlights between the afternoon pull and the evening final.
@@ -226,21 +232,22 @@ func _spot(at: Vector3, turn := 0.0, size := 1.0) -> Transform3D:
 func _build_wall_and_signs() -> void:
 	var walls: Array[Transform3D] = []
 	var z := NEAR_Z
-	while z > FAR_Z:
+	while z > far_z:
 		walls.append(_spot(Vector3(WALL_X, 0, z)))
 		z -= 3.0
 	Art.scatter(self, "Wall", walls, true)
 
 	var chalk := Shapes.paint(Color(0.93, 0.92, 0.88), 1.0)
-	for feet in range(0, 301, 50):
+	for feet in range(0, last_sign + 1, 50):
 		var line := -feet / PullSim.FEET + SledView.FRONT_OFFSET
-		if feet in [0, 300]:
+		if feet == 0 or (feet == 300 and last_sign == 300):
 			Shapes.box(self, Vector3(WIDTH, 0.01, 0.22), Vector3(0, 0.006, line), chalk)
 		var at := Vector3(WALL_X + 0.35, 0, line)
 		Art.place(self, "Sign", at)
 		Art.label(self, "START" if feet == 0 else str(feet), at + Vector3(0.042, 1.74, 0), PI / 2.0,
 				0.27 if feet == 0 else 0.46)
-	Art.place(self, "Flag", Vector3(WALL_X + 0.5, 0, -300.0 / PullSim.FEET + SledView.FRONT_OFFSET - 0.9))
+	if last_sign == 300:
+		Art.place(self, "Flag", Vector3(WALL_X + 0.5, 0, -300.0 / PullSim.FEET + SledView.FRONT_OFFSET - 0.9))
 
 
 func _build_bleachers() -> void:
@@ -248,10 +255,14 @@ func _build_bleachers() -> void:
 	var stands: Array[Transform3D] = []
 	# [x, z, turn]. The far side faces the camera; a few more stand behind it.
 	var spots: Array[Vector3] = []
-	for z: float in [9.0, -9.0, -30.0, -51.0, -72.0, -93.0]:
-		spots.append(Vector3(-13.0, z, 0.0))
-	for z: float in [-20.0, -55.0, -90.0]:
-		spots.append(Vector3(20.0, z, PI))
+	var stand := 9.0
+	while stand > far_z + 50.0:
+		spots.append(Vector3(-13.0, stand, 0.0))
+		stand -= 21.0
+	stand = -20.0
+	while stand > far_z + 50.0:
+		spots.append(Vector3(20.0, stand, PI))
+		stand -= 35.0
 	for spot in spots:
 		var place := _spot(Vector3(spot.x, 0, spot.y), spot.z)
 		stands.append(place)
@@ -270,7 +281,7 @@ func _build_bleachers() -> void:
 func _build_farm() -> void:
 	# Corn in blocks, so the parts off screen are skipped.
 	var z := NEAR_Z
-	while z > FAR_Z:
+	while z > far_z:
 		var block: Array[Transform3D] = []
 		for i in 10:
 			for column in 3:
@@ -285,16 +296,17 @@ func _build_farm() -> void:
 	var trees: Array[Transform3D] = []
 	for spot: Vector2 in [Vector2(-38, 18), Vector2(-44, -2), Vector2(-40, -34), Vector2(-46, -48),
 			Vector2(-39, -58), Vector2(-44, -86), Vector2(-41, -108), Vector2(-48, -122), Vector2(27, -36),
-			Vector2(30, -74), Vector2(-9, -126), Vector2(10, -135), Vector2(16, 22)]:
+			Vector2(30, -74), Vector2(-9, far_z + 24.0), Vector2(10, far_z + 15.0), Vector2(16, 22)]:
 		trees.append(_spot(Vector3(spot.x, 0, spot.y), _rng.randf() * TAU, _rng.randf_range(0.85, 1.25)))
 	Art.scatter(self, "Tree", trees)
 	var lines: Array[Transform3D] = []
-	for i in 7:
+	for i in int((60.0 - far_z) / 40.0) + 2:
 		lines.append(_spot(Vector3(-105 - (i % 2) * 6, 0, 60 - i * 40), 0.0, 1.3))
 		lines.append(_spot(Vector3(70 + (i % 2) * 6, 0, 60 - i * 40), PI, 1.3))
-		lines.append(_spot(Vector3(-120 + i * 36, 0, -205 - (i % 2) * 8), PI / 2.0, 1.4))
+	for i in 7:
+		lines.append(_spot(Vector3(-120 + i * 36, 0, far_z - 55.0 - (i % 2) * 8), PI / 2.0, 1.4))
 	Art.scatter(self, "Treeline", lines)
-	for z2: float in [8.0, -16.0, -40.0, -64.0, -88.0]:
+	for z2 in range(8, int(far_z) + 50, -24):
 		_dusk_only.append(Art.place(self, "Lights", Vector3(-10.6, 0, z2), 0.0, 0.56, false))
 
 
@@ -310,7 +322,7 @@ func _build_sky_things() -> void:
 ## Loose clods lying on the clay.
 func _build_loose_dirt() -> void:
 	var z := NEAR_Z
-	while z > FAR_Z:
+	while z > far_z:
 		var block: Array[Transform3D] = []
 		for i in 90:
 			var at := Vector3(_rng.randf_range(WALL_X + 0.3, WIDTH / 2.0 + 4.0), 0.012, z - _rng.randf() * 20.0)

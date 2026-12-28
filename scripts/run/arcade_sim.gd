@@ -1,7 +1,7 @@
 class_name ArcadeSim
 extends PullSim
-## The shared driving of the three trial versions: hold the gas and steer around a wide
-## track while the sled gets heavier. Each version adds its own rules in _rules() and
+## The shared driving of the player and the rival: hold the gas and steer around a wide
+## track while the sled gets heavier. RunSim and RivalSim add their rules in _rules() and
 ## _touch(). It keeps the names PullSim uses, so the same tractor, sled and sounds show it.
 
 ## How far to each side the tractor can drive, in metres from the middle.
@@ -9,7 +9,6 @@ const HALF_FIELD := 4.4
 ## The front bumper, ahead of the rear axle.
 const REACH := 2.9
 const HALF_WIDTH := 1.15
-const STEER_SPEED := 6.5
 const SLACK := 0.35
 const STALL_SPEED := 0.7
 const STALL_SECONDS := 0.35
@@ -22,6 +21,8 @@ var lane_v := 0.0
 var shove := 0.0
 var yaw := 0.0
 var sled_lane := 0.0
+## How fast it moves sideways at full steering, in metres each second.
+var steer_speed := 6.5
 ## How hard the engine pulls and how fast it can go.
 var pull := 3.0
 var top := 6.0
@@ -39,7 +40,7 @@ var _final_feet := 0.0
 func _init(tuning: Tuning, number := 1) -> void:
 	super(tuning)
 	rng.seed = number * 7919
-	track.flatten()
+	track = Track.new(tuning, true)
 
 
 func step(controls: DriverControls) -> void:
@@ -100,7 +101,7 @@ func sled_drag() -> float:
 	return 1.0 + 9.0 * pow(tractor_x / 91.0, 1.5)
 
 
-# --- What the versions change ---
+# --- What each driver changes ---
 
 func _rules(_dt: float) -> void:
 	pass
@@ -150,7 +151,7 @@ func _drive(dt: float) -> void:
 
 
 func _slide(dt: float) -> void:
-	var wanted := steer * STEER_SPEED * _bite() * clampf(tractor_v / 3.0, 0.0, 1.0)
+	var wanted := steer * steer_speed * _bite() * clampf(tractor_v / 3.0, 0.0, 1.0)
 	if phase == Phase.DONE:
 		wanted = 0.0
 	lane_v = lerpf(lane_v, wanted, dt / 0.12)

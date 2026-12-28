@@ -9,9 +9,9 @@ extends RefCounted
 
 const CELL := 0.25
 const LENGTH := 125.0
+const LONG := 290.0
 ## Track positions start behind the start line, so the parked wheels have dirt under them.
 const START := -8.0
-const ROWS := 500
 const COLUMNS := 16
 const COLUMN_WIDTH := 0.5
 ## The left edge of the grid, in metres from the middle of the lane.
@@ -29,10 +29,22 @@ var quality := PackedFloat32Array()
 ## 0 is packed dirt, 1 is a fully dug hole. Changes during the run.
 var dug := PackedFloat32Array()
 
+var length := LENGTH
+var rows := 500
+
 var _heights := PackedFloat32Array()
 
 
-func _init(tuning: Tuning) -> void:
+## The run needs a longer strip than the county fair, with no ridges or holes of its own.
+func _init(tuning: Tuning, long := false) -> void:
+	if long:
+		length = LONG
+		rows = int(LONG / CELL)
+		quality.resize(rows * COLUMNS)
+		dug.resize(rows * COLUMNS)
+		_heights.resize(int((length - START) / FINE) + 2)
+		quality.fill(0.2)
+		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(tuning.num("dirt", "track_seed"))
 	_place_bumps(rng, tuning)
@@ -43,7 +55,7 @@ func _place_bumps(rng: RandomNumberGenerator, tuning: Tuning) -> void:
 	var height := tuning.num("dirt", "bump_height_m")
 	var holes := tuning.num("dirt", "share_of_holes")
 	var x := FLAT_START
-	while x < LENGTH + START:
+	while x < length + START:
 		var tall := height * rng.randf_range(0.7, 1.15)
 		var half := rng.randf_range(0.7, 1.0)
 		if rng.randf() < holes:
@@ -51,7 +63,7 @@ func _place_bumps(rng: RandomNumberGenerator, tuning: Tuning) -> void:
 		bumps.append(Vector3(x, tall, half))
 		x += lerpf(tuning.num("dirt", "first_bump_gap_m"), tuning.num("dirt", "last_bump_gap_m"),
 				clampf(x / 90.0, 0.0, 1.0)) * rng.randf_range(0.75, 1.3)
-	_heights.resize(int((LENGTH - START) / FINE) + 2)
+	_heights.resize(int((length - START) / FINE) + 2)
 	for bump in bumps:
 		var from := int((bump.x - bump.z - START) / FINE)
 		for i in range(maxi(from, 0), mini(int((bump.x + bump.z - START) / FINE) + 1, _heights.size())):
@@ -69,12 +81,12 @@ func _place_patches(rng: RandomNumberGenerator, tuning: Tuning) -> void:
 	noise.fractal_type = FastNoiseLite.FRACTAL_NONE
 	noise.seed = int(tuning.num("dirt", "track_seed"))
 	noise.frequency = 0.25
-	quality.resize(ROWS * COLUMNS)
-	dug.resize(ROWS * COLUMNS)
+	quality.resize(rows * COLUMNS)
+	dug.resize(rows * COLUMNS)
 	var now := 0.5 - soft
 	var next := now
 	var ends := FLAT_START
-	for row in ROWS:
+	for row in rows:
 		var x := START + row * CELL
 		if x > ends:
 			next = 0.5 - soft + uneven * (1.0 if next < 0.5 - soft else -1.0) * rng.randf_range(0.6, 1.0)
@@ -82,13 +94,6 @@ func _place_patches(rng: RandomNumberGenerator, tuning: Tuning) -> void:
 		now = move_toward(now, next, 0.35)
 		for column in COLUMNS:
 			quality[row * COLUMNS + column] = clampf(now + noise.get_noise_2d(x, column * COLUMN_WIDTH) * 0.15, -1.0, 1.0)
-
-
-## Takes the ridges and holes away and packs the dirt evenly.
-func flatten() -> void:
-	bumps.clear()
-	_heights.fill(0.0)
-	quality.fill(0.2)
 
 
 ## How high the ground is, in metres.
@@ -104,7 +109,7 @@ func slope_at(x: float) -> float:
 
 
 func row_at(x: float) -> int:
-	return clampi(int((x - START) / CELL), 1, ROWS - 2)
+	return clampi(int((x - START) / CELL), 1, rows - 2)
 
 
 func quality_at(x: float, across: float) -> float:
