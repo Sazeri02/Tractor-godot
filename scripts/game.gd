@@ -10,11 +10,7 @@ var _setup := GarageSetup.new()
 var _place: Node
 var _feet: Array[float] = []
 var _results: FairResults
-## Money taken for repairs during this fair.
-var _repairs := 0
 var _round := 1
-## The last counted pull blew the engine.
-var _blown := false
 
 
 func _ready() -> void:
@@ -36,8 +32,6 @@ func _show_standing() -> void:
 	if _feet.size() < rounds:
 		best = maxf(best, _place.distance_feet())
 	var words := Fair.standing_words(best, rounds)
-	if _feet.size() == rounds and _blown:
-		words += "\nENGINE REPAIR  -$%d" % Fair.REPAIR
 	_place.set_standing(words)
 
 
@@ -56,16 +50,14 @@ func start_fair() -> void:
 	_setup.save()
 	_clear()
 	_feet.clear()
-	_repairs = 0
 	_round = 1
-	_blown = false
 	var track := TRACK.instantiate()
 	_setup.apply(track.tuning)
 	track.tractor_number = _setup.number
 	track.pull_finished.connect(_on_pull_finished)
 	track.next_requested.connect(_on_next_requested)
 	track.garage_requested.connect(show_garage, CONNECT_DEFERRED)
-	track.set_rivals(Fair.marks(_round), _setup.best_feet)
+	track.set_best(_setup.best_feet)
 	_place = track
 	add_child(track)
 
@@ -73,19 +65,13 @@ func start_fair() -> void:
 func _on_pull_finished(feet: float) -> void:
 	_feet.append(feet)
 	_setup.best_feet = maxf(_setup.best_feet, feet)
-	_blown = _place.ending_name() == "BLOWN"
-	if _blown:
-		var bill := mini(Fair.REPAIR, _setup.money)
-		_setup.money -= bill
-		_repairs += bill
 	_setup.save()
 
 
 func _on_next_requested() -> void:
 	if _feet.size() < PULLS:
 		_round = _feet.size() + 1
-		_blown = false
-		_place.set_rivals(Fair.marks(_round), _setup.best_feet)
+		_place.set_best(_setup.best_feet)
 		_place.start_pull(_round, PULLS)
 	elif not _results:
 		_place.hide_display()
@@ -97,7 +83,7 @@ func _on_next_requested() -> void:
 		_setup.save()
 		_results = FairResults.new()
 		add_child(_results)
-		_results.show_fair(_setup, _feet, _repairs)
+		_results.show_fair(_setup, _feet)
 		_results.garage_pressed.connect(show_garage, CONNECT_DEFERRED)
 		_results.again_pressed.connect(start_fair, CONNECT_DEFERRED)
 

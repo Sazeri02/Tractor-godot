@@ -24,3 +24,11 @@ func num(section: String, key: String) -> float:
 ## Changes a number in memory only. Used by tests and, later, by upgrades.
 func override(section: String, key: String, value: float) -> void:
 	_file.set_value(section, key, value)
+
+
+## Switches to the dirt and sled of one pull of the fair, 1 to 3.
+func use_pull(pull: int) -> void:
+	var section := "pull_%d" % pull
+	for key in _file.get_section_keys(section):
+		var parts := key.split("/")
+		override(parts[0], parts[1], num(section, key))

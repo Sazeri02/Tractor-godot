@@ -9,6 +9,8 @@ extends RefCounted
 const SNAPSHOTS_BETWEEN := 10
 ## Start the retake this many snapshots before the mistake, to give the player time.
 const LEAD_IN := 7
+## A retake starts with the nose lower than this, from 0 to 1.
+const ROOM := 0.45
 const SMALLEST_DROP_FEET := 3.0
 
 var done := false
@@ -66,3 +68,8 @@ func _finish() -> void:
 	if not found:
 		snapshot_index = _history.count() * 2 / 3
 	snapshot_index = maxi(snapshot_index - LEAD_IN, 0)
+	# A retake starts with a press of the gas, so begin where the nose has room to rise.
+	for back in LEAD_IN:
+		if snapshot_index == 0 or _history.snapshot(snapshot_index)["pitch"] < _sim.max_pitch * ROOM:
+			break
+		snapshot_index -= 1

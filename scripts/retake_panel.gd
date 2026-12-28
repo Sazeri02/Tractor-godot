@@ -201,9 +201,9 @@ func _place_bottom(root: Control, panel: PanelContainer, bottom: float) -> void:
 	panel.offset_bottom = bottom
 
 
-## Between the grip bar and the throttle, or above the dial when the screen is narrow.
+## Right of the dial, or above the dial when the screen is narrow.
 func _place_zone(root: Control) -> void:
 	var narrow := root.size.x < 900.0
-	_zone.offset_left = 12 if narrow else 410
-	_zone.offset_right = -146
+	_zone.offset_left = 12 if narrow else 200
+	_zone.offset_right = -14
 	_zone.offset_bottom = -196 if narrow else -12

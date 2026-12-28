@@ -1,31 +1,19 @@
 class_name Hud
 extends CanvasLayer
-## Everything on screen: distance, what to do right now, the wheelspin meter and the result.
+## Everything on screen: distance, the gap to the rival, a hint in the first pull, and the
+## result. How the balance is going has to be read from the tractor itself.
 
 signal restart_pressed
 ## Chosen on the pause screen.
 signal garage_pressed
-## 0 to 1 while the on-screen throttle is held, -1 when it is let go.
-signal throttle_dragged(value: float)
-## The on-screen steering buttons, for touch screens: -1 left, 1 right, 0 let go.
-signal steer_held(value: float)
-signal boost_held(held: bool)
 
 const ENDINGS := {
 	PullSim.Ending.FULL_PULL: ["Full pull!", "You dragged it all 300 feet."],
-	PullSim.Ending.SPUN_OUT: ["Spun out", "The wheels dug a hole. Stay on the dark dirt, and ease off when the grip bar drops."],
-	PullSim.Ending.BOGGED_DOWN: ["Stopped", "The sled won. Stay on the dark dirt to earn boosts, and save some for the last ten feet."],
-	PullSim.Ending.BLOWN: ["Engine blown!", "The distance counts. Let go of the boost while the bar is green."],
+	PullSim.Ending.SPUN_OUT: ["Spun out", "The wheels dug themselves in. Hold the nose up to put weight on them."],
+	PullSim.Ending.BOGGED_DOWN: ["Stopped", "The sled won. The higher you hold the nose, the harder you pull."],
 }
-## Wheelspin must stay high this long before the warning shows, so it does not flicker.
-const WARN_AFTER := 0.12
-## Metres from the good line, and nose lift in radians, that are worth a word.
-const OFF_LINE := 1.1
-const WHEELS_UP := 0.08
-## How long the player is told to press the gas again after the launch.
-const LAUNCH_WORDS := 1.2
-## Everyone spins off the start line, so the first seconds are not worth a warning.
-const SPIN_ALLOWED := 2.5
+## The first pull explains itself for this many feet.
+const HINTS_UNTIL := 120.0
 
 ## During a retake, RetakePanel shows the result instead.
 var practice := false
@@ -39,17 +27,11 @@ var _progress := ProgressBar.new()
 var _percent := HudStyle.label(18)
 var _prompt := HudStyle.label(34)
 var _dial := RpmDial.new()
-var _grip := GripBar.new()
-var _heat := HeatBar.new()
-var _boosts := BoostCounter.new()
-var _timing := TimingMeter.new()
 var _last_ten := LastTenBanner.new()
-## Buttons for thumbs, shown only on touch screens.
-var _thumbs: Array[HoldButton] = []
 var _touch := false
-## The player has found the boost in this session, so stop explaining it.
-var _boosted := false
-var _throttle := ThrottleSlider.new()
+## Hints stay until the first pull of this session is over.
+static var _learned := false
+var _gap := HudStyle.label(30)
 var _result := PanelContainer.new()
 var _juice := Juice.new()
 var _result_title := HudStyle.label(44)
@@ -62,15 +44,12 @@ var _event_name := "COUNTY FAIR"
 var _pull_name := "PULL 1 / 3"
 var _standing := HudStyle.label(21)
 var _full_pull: float
-var _best_slip: float
-var _spinning_for := 0.0
 
 
 func setup(tuning: Tuning) -> void:
 	# The display keeps running while the game is paused, so it can be resumed.
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_full_pull = tuning.num("contest", "full_pull_feet")
-	_best_slip = tuning.num("tires", "best_wheelspin")
 	_touch = DisplayServer.is_touchscreen_available()
 	_build()
 
@@ -96,28 +75,15 @@ func show_sim(sim: PullSim, delta: float) -> void:
 	_distance.text = "%.1f ft" % sim.distance_feet()
 	_progress.value = sim.distance_feet()
 	_percent.text = "%d%%" % floori(clampf(sim.distance_feet() / _full_pull, 0.0, 1.0) * 100.0)
+	var running := sim.phase != PullSim.Phase.DONE
 	_event.text = "RETAKE" if practice else _event_name
-	_standing.visible = not practice
+	_standing.visible = not practice and not running
 	_best.text = "PRACTICE" if practice else _pull_name
 	var pulling := sim.phase == PullSim.Phase.PULLING
-	var running := sim.phase != PullSim.Phase.DONE
 	_dial.visible = running
-	_grip.visible = running
-	_throttle.visible = running
-	_heat.visible = running
-	_boosts.visible = running
-	_boosts.show_boosts(sim.boosts, sim.streak_fill)
-	_show_timing(sim)
-	for thumb in _thumbs:
-		thumb.visible = running
-	_heat.value = sim.heat
-	_heat.overheated = sim.overheated
+	_gap.visible = not practice and running
 	_last_ten.show_moment(pulling and sim.last_ten and not waiting, sim.tension, delta / Engine.time_scale)
 	_dial.rpm = sim.engine_rpm()
-	_grip.value = sim.grip_left() if pulling else 1.0
-	_throttle.value = sim.throttle
-	_spinning_for = _spinning_for + delta if pulling and sim.slip > _best_slip * 2.0 \
-			and sim.launched_for > SPIN_ALLOWED else 0.0
 	_show_prompt(sim)
 	if practice:
 		_result.hide()
@@ -131,14 +97,18 @@ func show_sim(sim: PullSim, delta: float) -> void:
 		_result.hide()
 
 
-## The same bar for both kinds of timing, so learning one teaches the other.
-func _show_timing(sim: PullSim) -> void:
-	var launching := sim.phase == PullSim.Phase.READY and not waiting
-	_timing.visible = launching or (sim.boosting and not waiting and sim.phase == PullSim.Phase.PULLING)
-	if launching:
-		_timing.show_value(sim.rev, PullSim.GREEN_FROM, PullSim.GREEN_TO, PullSim.REV_LIMIT)
-	elif sim.boosting:
-		_timing.show_value(sim.heat, PullSim.SWEET_FROM, PullSim.SWEET_TO, 1.0)
+## How far ahead of the rival in the next lane the player is.
+func show_gap(rival: String, feet: float, rival_phase: PullSim.Phase) -> void:
+	var stopped := "  (STOPPED)" if rival_phase == PullSim.Phase.DONE else ""
+	if rival_phase == PullSim.Phase.READY:
+		_gap.text = "AGAINST %s" % rival
+	elif absf(feet) < 0.5:
+		_gap.text = "LEVEL WITH %s%s" % [rival, stopped]
+	elif feet > 0.0:
+		_gap.text = "%.0f FT AHEAD OF %s%s" % [feet, rival, stopped]
+	else:
+		_gap.text = "%.0f FT BEHIND %s%s" % [-feet, rival, stopped]
+	_gap.add_theme_color_override("font_color", HudStyle.TEAL if feet >= 0.0 else HudStyle.ACCENT)
 
 
 func show_paused(paused: bool) -> void:
@@ -151,57 +121,24 @@ func _set_paused(paused: bool) -> void:
 	show_paused(paused)
 
 
-## One thing to do at a time, the most urgent first.
+## Teaches the balance during the first pull, then stays quiet.
 func _show_prompt(sim: PullSim) -> void:
 	var words := ""
-	var color := HudStyle.ACCENT
-	var gas_words := "Hold the throttle" if _touch else "Hold UP or W for gas"
-	var rev_words := "Hold the throttle to rev" if _touch else "Hold UP or W to rev"
-	var boost_words := "BOOST" if _touch else "SPACE"
-	var bad := HudStyle.BAD.lightened(0.25)
+	var key := "Hold the screen" if _touch else "Hold SPACE"
 	if waiting:
-		words = gas_words
+		words = "%s for gas" % key
+	elif sim.phase == PullSim.Phase.DONE:
+		_learned = true
 	elif sim.phase == PullSim.Phase.READY:
-		words = "Let go in the green!" if sim.rev > 0.0 else rev_words
-	elif sim.phase == PullSim.Phase.PULLING:
-		_boosted = _boosted or sim.boosting
-		var off_line := sim.track.line_at(sim.tractor_x + sim.tractor_v * 0.2) - sim.lane
-		if sim.blown:
-			words = "ENGINE BLOWN!"
-			color = bad
-		elif sim.last_ten:
-			if sim.boosting:
-				words = "Let go in the green!" if sim.heat <= PullSim.SWEET_TO else "LET GO! It's going to blow!"
-				color = HudStyle.ACCENT if sim.heat <= PullSim.SWEET_TO else bad
-			elif sim.overheated:
-				words = "Too hot to boost! Hang on"
-				color = bad
-			elif sim.boosts > 0:
-				words = "%s now! Risk it for a few more feet" % boost_words
-			else:
-				words = "Hang on!"
-		elif sim.overheated:
-			words = "Overheated! Half power until it cools"
-			color = bad
-		elif sim.boosting:
-			words = "Let go in the green!" if sim.heat <= PullSim.SWEET_TO else "Too hot! Let go!"
-			color = HudStyle.ACCENT if sim.heat <= PullSim.SWEET_TO else bad
-		elif sim.launched_for < LAUNCH_WORDS:
-			words = "Now hold the gas!"
-		elif _spinning_for > WARN_AFTER:
-			words = "Wheels spinning! Ease off the gas"
-			color = bad
-		elif sim.throttle < 0.35 and sim.slip < _best_slip:
-			words = "Hold the gas!"
-		elif sim.pitch > WHEELS_UP and absf(off_line) > OFF_LINE:
-			words = "Front wheels up: no steering!"
-			color = HudStyle.INK
-		elif absf(off_line) > OFF_LINE:
-			words = "Steer to the dark dirt  >>" if off_line > 0.0 else "<<  Steer to the dark dirt"
-		elif not _boosted and sim.boosts > 0:
-			words = "Hold %s to boost, let go in the green" % boost_words
+		words = "%s for gas. It lifts the nose" % key
+	elif not _learned and sim.distance_feet() < HINTS_UNTIL:
+		if sim.nose() > 0.85 or sim.scrub > 0.0:
+			words = "Too high! Let go"
+		elif sim.nose() > 0.6 and sim.pitch_v > 0.0:
+			words = "Let go before the back hits the dirt"
+		elif sim.nose() < 0.35 and sim.power < 0.5:
+			words = "Gas! Keep the nose up"
 	_prompt.text = words
-	_prompt.add_theme_color_override("font_color", color)
 
 
 func _build() -> void:
@@ -281,53 +218,22 @@ func _build() -> void:
 	_dial.offset_right = 182
 	_dial.offset_top = -182
 	_dial.offset_bottom = -12
-	root.add_child(_grip)
-	_grip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	_grip.offset_left = 196
-	_grip.offset_right = 396
-	_grip.offset_top = -78
-	_grip.offset_bottom = -12
-
-	root.add_child(_heat)
-	_heat.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	_heat.offset_left = 196
-	_heat.offset_right = 396
-	_heat.offset_top = -152
-	_heat.offset_bottom = -86
-	root.add_child(_boosts)
-	_boosts.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	_boosts.offset_left = 196
-	_boosts.offset_right = 396
-	_boosts.offset_top = -230
-	_boosts.offset_bottom = -160
-	root.add_child(_timing)
-	_timing.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_timing.offset_left = -140
-	_timing.offset_right = 300
-	_timing.offset_top = -196
-	_timing.offset_bottom = -138
-	if _touch:
-		_build_thumbs(root)
+	root.add_child(_gap)
+	_gap.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_gap.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_gap.offset_top = 142
+	_gap.add_theme_color_override("font_outline_color", Color(0.1, 0.06, 0.03, 0.95))
+	_gap.add_theme_constant_override("outline_size", 10)
 
 	var bottom := _stack(root, Control.PRESET_CENTER_BOTTOM, 520)
 	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	bottom.offset_left += 60
-	bottom.offset_right += 60
-	bottom.offset_bottom = -92
+	bottom.offset_bottom = -88
 	bottom.add_child(_prompt)
-	for node: Label in [_distance, _best, _prompt, _pause, _percent]:
+	for node: Label in [_distance, _prompt, _pause, _percent, _gap]:
 		node.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	for node: Label in [_prompt, _pause]:
 		node.add_theme_color_override("font_outline_color", Color(0.1, 0.06, 0.03, 0.9))
 		node.add_theme_constant_override("outline_size", 12)
-
-	root.add_child(_throttle)
-	_throttle.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	_throttle.offset_left = -132
-	_throttle.offset_right = -14
-	_throttle.offset_top = -322
-	_throttle.offset_bottom = -12
-	_throttle.dragged.connect(func(value: float) -> void: throttle_dragged.emit(value))
 
 	_result.add_theme_stylebox_override("panel", HudStyle.panel())
 	root.add_child(_result)
@@ -385,30 +291,6 @@ func _build() -> void:
 		_set_paused(false)
 		garage_pressed.emit())
 	_garage.hide()
-
-
-func _build_thumbs(root: Control) -> void:
-	var left := HoldButton.new("<")
-	var right := HoldButton.new(">")
-	var boost := HoldButton.new("BOOST", HudStyle.ACCENT)
-	left.held.connect(func(down: bool) -> void: steer_held.emit(-1.0 if down else 0.0))
-	right.held.connect(func(down: bool) -> void: steer_held.emit(1.0 if down else 0.0))
-	boost.held.connect(func(down: bool) -> void: boost_held.emit(down))
-	for i in 2:
-		var turn: HoldButton = [left, right][i]
-		root.add_child(turn)
-		turn.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-		turn.offset_left = 14 + i * 142
-		turn.offset_right = turn.offset_left + 130
-		turn.offset_top = -374
-		turn.offset_bottom = -244
-	root.add_child(boost)
-	boost.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	boost.offset_left = -290
-	boost.offset_right = -146
-	boost.offset_top = -160
-	boost.offset_bottom = -14
-	_thumbs = [left, right, boost]
 
 
 func _sign(root: Control, at: Vector2) -> PanelContainer:

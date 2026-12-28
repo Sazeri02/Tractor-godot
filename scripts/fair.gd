@@ -2,25 +2,38 @@ class_name Fair
 extends RefCounted
 ## The county fair's contest: who else entered, where you stand and what it pays.
 
-## What each rival pulls in each of the three rounds, in feet. They pull before you do.
+## What each rival pulls in each of the three rounds, in feet. The one that pulls beside you
+## really drives, so its number is what rival_sim() and rival_driver() end up with.
+## tests/test_sim.gd checks that and prints the right numbers after a tuning change.
 const RIVALS := {
-	"BIG BERTHA": [268.0, 281.5, 291.4],
-	"GREEN MACHINE": [259.3, 276.8, 270.2],
-	"OLD SMOKEY": [241.0, 236.4, 254.1],
-	"BLUE MULE": [212.8, 231.6, 228.0],
-	"RUSTY NAIL": [188.5, 205.3, 197.9],
+	"BIG BERTHA": [251.0, 246.5, 267.3],
+	"GREEN MACHINE": [219.3, 224.8, 234.2],
+	"OLD SMOKEY": [221.0, 206.4, 230.1],
+	"BLUE MULE": [192.8, 201.6, 188.0],
+	"RUSTY NAIL": [212.5, 185.3, 197.9],
 }
 ## Prize money, first place first.
 const PRIZES: Array[int] = [500, 300, 200, 120, 80, 50]
-## What it costs to mend a blown engine.
-const REPAIR := 100
+## Who pulls in the next lane in each round, from easy to hard.
+const BESIDE: Array[String] = ["RUSTY NAIL", "GREEN MACHINE", "BIG BERTHA"]
+## How each of those drives: reaction time in seconds, how high it dares to hold the nose,
+## how badly it judges that, and how well it reads the ground ahead.
+const SKILLS: Array[Array] = [[0.28, 0.5, 0.1, 0.5], [0.33, 0.45, 0.12, 0.2], [0.26, 0.55, 0.08, 0.6]]
 
 
-## Where each rival's best pull so far ended, nearest first, as [name, feet].
-static func marks(rounds: int) -> Array:
-	var rows := standings("", 0.0, rounds).filter(func(row: Array) -> bool: return not row[2])
-	rows.reverse()
-	return rows.map(func(row: Array) -> Array: return [row[0], row[1]])
+static func rival_tuning(pull: int) -> Tuning:
+	var tuning := Tuning.new()
+	tuning.use_pull(pull)
+	return tuning
+
+
+static func rival_sim(pull: int) -> PullSim:
+	return PullSim.new(rival_tuning(pull))
+
+
+static func rival_driver(pull: int) -> HumanDriver:
+	var skill := SKILLS[pull - 1]
+	return HumanDriver.new(rival_tuning(pull), skill[0], skill[1], skill[2], skill[3])
 
 
 ## Names and best distances once `rounds` rounds are in, furthest first.

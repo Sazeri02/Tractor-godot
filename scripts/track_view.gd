@@ -6,6 +6,9 @@ extends Node3D
 const WIDTH := 17.6
 const WALL_X := -9.0
 ## The stretch of scenery, from behind the start to past the finish.
+## How wide a ridge or a hole is, and the middle of each lane.
+const BUMP_WIDTH := 4.3
+const LANES: Array[float] = [0.0, -4.9]
 const NEAR_Z := 30.0
 const FAR_Z := -150.0
 
@@ -19,6 +22,7 @@ var _trail_texture: ImageTexture
 var _last_row := 0
 var _dusk_only: Array[Node3D] = []
 var _clouds := Node3D.new()
+var _bumps := Node3D.new()
 # A fixed seed keeps the scenery the same every time. It never touches the physics.
 var _rng := RandomNumberGenerator.new()
 
@@ -74,11 +78,13 @@ func _build_grass(dirt: Rect2) -> void:
 func use_track(track: Track) -> void:
 	_cells.resize(Track.ROWS * Track.COLUMNS * 2)
 	for i in track.quality.size():
-		_cells[i * 2] = int((track.quality[i] * 0.5 + 0.5) * 255.0)
+		# Soft dirt is dark and wet, firm dirt is pale.
+		_cells[i * 2] = int((0.5 - track.quality[i] * 0.5) * 255.0)
 		_cells[i * 2 + 1] = int(track.dug[i] * 255.0)
 	_trail.resize(Track.ROWS * 2)
 	_dirt_texture = ImageTexture.create_from_image(_dirt_image())
 	_trail_texture = ImageTexture.create_from_image(_trail_image())
+	_build_bumps(track)
 	_material.set_shader_parameter("data", _dirt_texture)
 	_material.set_shader_parameter("trail", _trail_texture)
 	_material.set_shader_parameter("data_start", Track.START)
@@ -88,13 +94,41 @@ func use_track(track: Track) -> void:
 	_material.set_shader_parameter("sled_start", -SledView.FRONT_OFFSET - SledView.LENGTH)
 
 
+## The same ridges and holes in both lanes, so the player can see each one coming.
+func _build_bumps(track: Track) -> void:
+	if _bumps.get_parent() == null:
+		add_child(_bumps)
+	if _bumps.get_meta("shown", []) == track.bumps:
+		return
+	_bumps.set_meta("shown", track.bumps)
+	for old in _bumps.get_children():
+		old.queue_free()
+	var packed := Shapes.paint(Color("a8633c"), 1.0)
+	var mud := Shapes.paint(Color("3d1f13"), 1.0)
+	for bump in track.bumps:
+		for lane: float in LANES:
+			# A mound of dirt, mostly buried. Holes are dark and nearly flat.
+			var shape := SphereMesh.new()
+			shape.radius = 1.0
+			shape.height = 2.0
+			shape.radial_segments = 18
+			shape.rings = 8
+			var node := MeshInstance3D.new()
+			node.mesh = shape
+			node.scale = Vector3(BUMP_WIDTH / 2.0, bump.y if bump.y > 0.0 else 0.025, bump.z * 1.1)
+			node.position = Vector3(lane, 0.0, -bump.x)
+			node.material_override = packed if bump.y > 0.0 else mud
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_bumps.add_child(node)
+
+
 ## Only the rows the tractor has touched since the last frame can have changed.
 func show_sim(sim: PullSim) -> void:
 	var row := sim.track.row_at(sim.tractor_x)
 	for r in range(maxi(mini(_last_row, row) - 1, 0), row + 2):
 		for i in range(r * Track.COLUMNS, (r + 1) * Track.COLUMNS):
 			_cells[i * 2 + 1] = int(sim.track.dug[i] * 255.0)
-	var across := int(clampf((sim.lane - Track.LEFT) / (Track.COLUMNS * Track.COLUMN_WIDTH), 0.0, 1.0) * 255.0)
+	var across := 127
 	# Everything ahead is marked as not driven on yet, which also cleans up after a rewind.
 	for r in range(mini(_last_row, row), Track.ROWS):
 		_trail[r * 2] = across

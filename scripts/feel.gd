@@ -11,9 +11,3 @@ static func number(sim: PullSim, name: String, otherwise := 0.0) -> float:
 
 static func flag(sim: PullSim, name: String) -> bool:
 	return sim.get(name) == true
-
-
-## Did the engine go bang?
-static func blown(sim: PullSim) -> bool:
-	var endings: Dictionary = (sim.get_script() as Script).get_script_constant_map()["Ending"]
-	return endings.has("BLOWN") and sim.ending == endings["BLOWN"]

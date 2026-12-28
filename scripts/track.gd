@@ -1,9 +1,11 @@
 class_name Track
 extends RefCounted
-## The strip of dirt: how grippy each spot is, and how dug up it has become.
+## The strip of dirt: its ridges and holes, how much each spot grips, and how dug up it is.
 ##
-## It is a grid. Rows run along the track and columns run across it. A line of dark,
-## tacky dirt winds from side to side, and the dirt beside it is pale and slick.
+## Ridges and holes kick the nose of the tractor, and soft patches make it sag. They come
+## about once a second, closer together as the tractor slows down late in the pull.
+##
+## Grip and digging are kept in a grid. Rows run along the track and columns run across it.
 
 const CELL := 0.25
 const LENGTH := 125.0
@@ -12,62 +14,86 @@ const START := -8.0
 const ROWS := 500
 const COLUMNS := 16
 const COLUMN_WIDTH := 0.5
-## The left edge of the grid, in metres from the middle of the track.
+## The left edge of the grid, in metres from the middle of the lane.
 const LEFT := -4.0
-## The line runs straight for this long, so the start needs no steering.
-const STRAIGHT_START := 9.0
+## The first metres are flat, so the player can find the balance.
+const FLAT_START := 9.0
+## The shape of the ground is stored this finely, in metres.
+const FINE := 0.1
 
-## Fixed for a given seed. -1 is the driest, palest dirt, +1 the tackiest, darkest.
+## [x, height, half the length] of every bump. Negative heights are holes.
+var bumps: Array[Vector3] = []
+## Fixed for a given seed. -1 is soft and slick, +1 is firm and tacky.
 ## The cell at a row and column is number row * COLUMNS + column.
 var quality := PackedFloat32Array()
 ## 0 is packed dirt, 1 is a fully dug hole. Changes during the run.
 var dug := PackedFloat32Array()
 
-## Where the good line lies at every bend, in metres right of the middle.
-var _bends := PackedFloat32Array()
-var _bend_gap: float
+var _heights := PackedFloat32Array()
 
 
 func _init(tuning: Tuning) -> void:
-	var track_seed := int(tuning.num("dirt", "track_seed"))
-	_bend_gap = tuning.num("dirt", "bend_every_m")
-	_place_bends(track_seed, tuning.num("dirt", "bend_width_m"))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(tuning.num("dirt", "track_seed"))
+	_place_bumps(rng, tuning)
+	_place_patches(rng, tuning)
 
+
+func _place_bumps(rng: RandomNumberGenerator, tuning: Tuning) -> void:
+	var height := tuning.num("dirt", "bump_height_m")
+	var holes := tuning.num("dirt", "share_of_holes")
+	var x := FLAT_START
+	while x < LENGTH + START:
+		var tall := height * rng.randf_range(0.7, 1.15)
+		var half := rng.randf_range(0.7, 1.0)
+		if rng.randf() < holes:
+			tall *= -0.8
+		bumps.append(Vector3(x, tall, half))
+		x += lerpf(tuning.num("dirt", "first_bump_gap_m"), tuning.num("dirt", "last_bump_gap_m"),
+				clampf(x / 90.0, 0.0, 1.0)) * rng.randf_range(0.75, 1.3)
+	_heights.resize(int((LENGTH - START) / FINE) + 2)
+	for bump in bumps:
+		var from := int((bump.x - bump.z - START) / FINE)
+		for i in range(maxi(from, 0), mini(int((bump.x + bump.z - START) / FINE) + 1, _heights.size())):
+			var away := (START + i * FINE - bump.x) / bump.z
+			if absf(away) < 1.0:
+				_heights[i] += bump.y * (0.5 + 0.5 * cos(PI * away))
+
+
+## Stretches of soft and firm dirt, each a few metres long.
+func _place_patches(rng: RandomNumberGenerator, tuning: Tuning) -> void:
+	var soft := tuning.num("dirt", "softness")
+	var uneven := tuning.num("dirt", "unevenness")
 	var noise := FastNoiseLite.new()
 	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	noise.fractal_type = FastNoiseLite.FRACTAL_NONE
-	noise.seed = track_seed
+	noise.seed = int(tuning.num("dirt", "track_seed"))
 	noise.frequency = 0.25
-	var half := tuning.num("dirt", "line_width_m") / 2.0
 	quality.resize(ROWS * COLUMNS)
 	dug.resize(ROWS * COLUMNS)
+	var now := 0.5 - soft
+	var next := now
+	var ends := FLAT_START
 	for row in ROWS:
 		var x := START + row * CELL
-		var line := line_at(x)
+		if x > ends:
+			next = 0.5 - soft + uneven * (1.0 if next < 0.5 - soft else -1.0) * rng.randf_range(0.6, 1.0)
+			ends = x + rng.randf_range(4.0, 8.0)
+		now = move_toward(now, next, 0.35)
 		for column in COLUMNS:
-			var across := LEFT + (column + 0.5) * COLUMN_WIDTH
-			var off := smoothstep(half - 0.35, half + 0.75, absf(across - line))
-			quality[row * COLUMNS + column] = clampf(
-					lerpf(0.9, -0.85, off) + noise.get_noise_2d(x, across) * 0.4, -1.0, 1.0)
+			quality[row * COLUMNS + column] = clampf(now + noise.get_noise_2d(x, column * COLUMN_WIDTH) * 0.15, -1.0, 1.0)
 
 
-## The bends swap sides most of the time, so there is always another one coming.
-func _place_bends(track_seed: int, width: float) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = track_seed
-	var side := 1.0 if rng.randf() < 0.5 else -1.0
-	_bends.append(0.0)
-	for i in ceili(LENGTH / _bend_gap) + 1:
-		_bends.append(side * width * rng.randf_range(0.55, 1.0))
-		if rng.randf() < 0.8:
-			side = -side
+## How high the ground is, in metres.
+func height_at(x: float) -> float:
+	var at := clampf((x - START) / FINE, 0.0, _heights.size() - 2.0)
+	var i := int(at)
+	return lerpf(_heights[i], _heights[i + 1], at - i)
 
 
-## Where the middle of the good line is, in metres right of the middle of the track.
-func line_at(x: float) -> float:
-	var along := maxf((x - STRAIGHT_START) / _bend_gap, 0.0)
-	var i := mini(int(along), _bends.size() - 2)
-	return lerpf(_bends[i], _bends[i + 1], smoothstep(0.0, 1.0, along - i))
+## How steeply the ground climbs. 0.1 is ten centimetres in a metre.
+func slope_at(x: float) -> float:
+	return (height_at(x + FINE) - height_at(x - FINE)) / (2.0 * FINE)
 
 
 func row_at(x: float) -> int:
