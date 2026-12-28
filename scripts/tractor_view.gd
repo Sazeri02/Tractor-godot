@@ -153,7 +153,7 @@ func show_sim(sim: PullSim) -> void:
 		spray.emitting = spraying
 		spray.initial_velocity_min = 1.0 + slip_speed * 0.5
 		spray.initial_velocity_max = 2.0 + slip_speed * 1.1
-		spray.scale_amount_max = 1.5 + clampf(slip_speed * 0.25, 0.0, 1.4)
+		spray.scale_amount_max = 0.9 + clampf(slip_speed * 0.15, 0.0, 0.7)
 	var hits := Vector2(Feel.number(sim, "bar_hit"), Feel.number(sim, "nose_hit"))
 	for i in 2:
 		if hits[i] > _last_hits[i] + 0.15:
@@ -186,7 +186,7 @@ func _build_dirt_spray(side: float) -> CPUParticles3D:
 	spray.particle_flag_rotate_y = true
 	spray.angle_min = -180.0
 	spray.angle_max = 180.0
-	spray.scale_amount_min = 0.4
+	spray.scale_amount_min = 0.3
 	spray.scale_amount_max = 1.5
 	spray.emitting = false
 	add_child(spray)
