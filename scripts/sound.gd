@@ -106,7 +106,8 @@ func show_sim(sim: PullSim, delta: float) -> void:
 			clampf(sim.throttle * (0.55 + 0.45 * near) + lugging * 0.6, 0.0, 1.0))
 	# A struggling engine shudders.
 	var shudder := 1.0 + lugging * 0.05 * sin(_clock * 43.0)
-	var pitch := clampf(rpm / ENGINE_RPM, 0.35, 2.2) * shudder
+	# Stretched, so a lugging engine drops right down and a spinning one screams.
+	var pitch := clampf(pow(rpm / ENGINE_RPM, 1.25), 0.32, 2.2) * shudder
 	_loop("engine_idle", 0.6 * (1.0 - load_amount * 0.75), pitch, delta)
 	_loop("engine_load", 0.75 * load_amount, pitch, delta)
 
