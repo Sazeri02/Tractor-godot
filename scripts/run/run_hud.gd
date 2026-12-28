@@ -92,14 +92,15 @@ func _draw_sheet() -> void:
 			_sheet.draw_rect(Rect2(Vector2.ONE * i * 8.0, area - Vector2.ONE * i * 16.0), Color(HudStyle.BAD, glow * (1.0 - i * 0.18)), false, 9.0)
 	var swell := 1.0 + beat * 0.12 * maxf(sin(_clock * 11.0), 0.0)
 	var top := 130.0 if tall else 74.0
-	_words(big, top, int(66 * swell), big_color)
-	_words(small, top + 32, 24, HudStyle.INK)
+	if _title == "":
+		_words(big, top, int(66 * swell), big_color)
+		_words(small, top + 32, 24, HudStyle.INK)
+		_draw_heat(area)
 	for i in corner.size():
 		var font := HudStyle.font()
 		var at := Vector2(18, 34 + i * 24)
 		_sheet.draw_string_outline(font, at, corner[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, 8, Color(0.08, 0.04, 0.02))
 		_sheet.draw_string(font, at, corner[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, HudStyle.TEAL if i == 0 else HudStyle.INK)
-	_draw_heat(area)
 	if rival_health >= 0.0:
 		_draw_rival()
 	if _pop_age < 1.1 and _title == "":
@@ -107,9 +108,9 @@ func _draw_sheet() -> void:
 		_words(_pop, area.y * 0.33, int(52 * grow), Color(_pop_color, clampf((1.1 - _pop_age) * 4.0, 0.0, 1.0)))
 	if _title != "":
 		var shown := clampf(_title_age * 6.0, 0.0, 1.0)
-		_sheet.draw_rect(Rect2(0, area.y * 0.36, area.x, area.y * 0.27), Color(0.07, 0.05, 0.05, 0.72 * shown))
-		_words(_title, area.y * 0.5, int(72 + 70 * (1.0 - shown)), Color(_title_color, shown))
-		_words(_title_line, area.y * 0.585, 28, Color(HudStyle.INK, shown))
+		# Up here it leaves the wreck or the flying money in full view.
+		_words(_title, top + 22, int(88 + 70 * (1.0 - shown)), Color(_title_color, shown))
+		_words(_title_line, top + 62, 28, Color(HudStyle.INK, shown))
 	elif hint != "":
 		_words(hint, area.y - 88.0, 28, Color(HudStyle.TEAL, 0.7 + 0.3 * sin(_clock * 6.0)))
 	if paused:

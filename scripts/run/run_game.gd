@@ -47,6 +47,7 @@ var _after := 0.0
 var _tick_part := 0.0
 var _slow_left := 0.0
 var _follow := Vector3.ZERO
+var _looks := CAMERA_LOOKS
 var _dusk := false
 var _robot := ""
 var _robot_wait := 0.0
@@ -246,7 +247,7 @@ func _finish() -> void:
 	match _result:
 		RunState.Result.LOST:
 			var short := mark - _sim.distance_feet()
-			_hud.title("%.1f FT SHORT" % maxf(short, 0.1), (how + ". " if gone else "THE SLED WON. ") + "The run is over.", HudStyle.BAD)
+			_hud.title(("%.1f FT SHORT" if short < 10.0 else "%.0f FT SHORT") % maxf(short, 0.1), (how + ". " if gone else "THE SLED WON. ") + "The run is over.", HudStyle.BAD)
 			_wreck_pending = true
 		RunState.Result.WON:
 			_hud.title("CHAMPION!", "Big Bertha is beaten. $%s earned." % commas(run.earned))
@@ -463,15 +464,22 @@ func _move_camera(delta: float) -> void:
 	if absf(_sim.lead()) < 8.0:
 		# Keep both tractors in view.
 		axle.x = (_sim.lane + foe.lane) * 0.3
+	var lost := _mode == Mode.AFTER and _result == RunState.Result.LOST
+	if lost:
+		axle = _tractor.position
 	_follow.x = axle.x if delta <= 0.0 else lerpf(_follow.x, axle.x, 1.0 - exp(-6.0 * delta))
-	_follow.z = axle.z
+	_follow.z = axle.z if not lost else lerpf(_follow.z, axle.z, 1.0 - exp(-6.0 * delta))
 	var clock := Time.get_ticks_msec() / 1000.0
 	var tremble := 0.012 * _sim.power * minf(_sim.stats.pull, 3.0) + (0.03 if _hud.danger else 0.0)
 	var shake := _fx.shake() + Vector3(sin(clock * 71.0), sin(clock * 93.0), 0) * tremble
 	_camera.position = _follow + CAMERA_AT * 1.08 + shake
-	_camera.look_at(_follow + CAMERA_LOOKS + shake * 0.5)
+	# When the run is lost, turn to look at the wreck.
+	_looks = CAMERA_LOOKS if delta <= 0.0 else _looks.lerp(Vector3(0, 1.4, -2.0) if lost else CAMERA_LOOKS, 1.0 - exp(-4.0 * delta))
+	_camera.look_at(_follow + _looks + shake * 0.5)
 	var tall := get_viewport().get_visible_rect().size.aspect() < 1.0
 	var wide := (50.0 if tall else 72.0) + minf(_sim.tractor_v, 22.0) + minf(_sim.boost, 14.0) * 0.6 - 14.0 * _sim.tension
+	if lost:
+		wide -= 6.0
 	_camera.fov = wide if delta <= 0.0 else lerpf(_camera.fov, wide, 1.0 - exp(-4.0 * delta))
 
 
