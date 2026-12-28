@@ -10,9 +10,14 @@ const TASTE: Array[String] = ["jet", "gold_block", "junk_turbo", "nitrous", "blo
 		"ether", "radiator", "plow", "water", "duals", "hubs"]
 
 var tuning := Tuning.new()
+var _taste: Array = TASTE
 
 
 func _init() -> void:
+	if "builds" in OS.get_cmdline_user_args():
+		_try_builds()
+		quit()
+		return
 	if "parts" in OS.get_cmdline_user_args():
 		_try_parts()
 		quit()
@@ -59,8 +64,34 @@ func _shop(run: RunState) -> void:
 
 
 func _rank(id: String) -> int:
-	var at := TASTE.find(id)
+	var at := _taste.find(id)
 	return at if at >= 0 else 50
+
+
+## Whole runs by the good robot, taking one part whenever it can and then its usual taste.
+func _try_builds() -> void:
+	var usual := TASTE.duplicate()
+	var all := RunProfile.new()
+	all.unlocked = Parts.UNLOCKS.size()
+	var only := OS.get_cmdline_user_args()
+	for id: String in Parts.ALL:
+		if only.size() > 1 and not only.has(id):
+			continue
+		_taste = [id]
+		_taste.append_array(usual)
+		var won := 0
+		for n in RUNS:
+			var run := RunState.new("rooster", all.pool(), n + 1)
+			var going := RunState.Result.NEXT
+			while going == RunState.Result.NEXT:
+				_shop(run)
+				var sim := RunSim.new(tuning, n * 31 + run.round_index, run.rival(), run.stats())
+				play(sim, "good")
+				var lost := sim.outcome in [RunSim.Outcome.BLOWN, RunSim.Outcome.TIPPED]
+				going = run.finish_pull(sim.past_mark, roundi(sim.pot), lost, sim.distance_feet())
+				sim.release()
+			won += int(going == RunState.Result.WON)
+		print("%-14s wins %d%%" % [id, won * 100 / RUNS])
 
 
 ## The same three pulls with nothing on, then with one part each.
