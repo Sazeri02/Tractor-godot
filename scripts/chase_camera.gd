@@ -14,6 +14,11 @@ const WIDTHS: Array[float] = [63.0, 60.0, 56.0]
 
 var view := 0
 
+var _follow := Vector3.ZERO
+var _jolt := 0.0
+var _last_chain := 0.0
+var _last_pitch := 0.0
+
 
 func _ready() -> void:
 	keep_aspect = Camera3D.KEEP_WIDTH
@@ -25,17 +30,39 @@ func next_view() -> void:
 
 func show_sim(sim: PullSim, delta: float) -> void:
 	var axle := Vector3(0, 0, -sim.tractor_x)
-	var shake := Vector3.ZERO
-	if sim.phase == PullSim.Phase.PULLING:
-		var time := sim.tick / float(PullSim.TICKS_PER_SECOND)
-		var strength := 0.012 * sim.throttle + 0.02 * clampf(sim.slip, 0.0, 1.0)
-		shake = Vector3(sin(time * 71.0), sin(time * 93.0), 0.0) * strength
-	fov = WIDTHS[view] if delta <= 0.0 else lerpf(fov, WIDTHS[view], 1.0 - exp(-8.0 * delta))
-	var wanted := axle + (VIEWS[view][0] as Vector3) + shake
-	# Snap along the track, glide when the view changes.
-	position.z = wanted.z if delta <= 0.0 else lerpf(position.z, wanted.z, 1.0 - exp(-12.0 * delta))
+	var pulling := sim.phase == PullSim.Phase.PULLING
+	var time := sim.tick / float(PullSim.TICKS_PER_SECOND)
+	# Jolts: the chain snapping tight, and the nose slamming down.
+	if delta <= 0.0:
+		_jolt = 0.0
+	else:
+		if pulling and sim.chain_force > 0.0 and _last_chain <= 0.0:
+			_jolt = maxf(_jolt, 0.09)
+		if _last_pitch > 0.07 and sim.pitch <= 0.015:
+			_jolt = maxf(_jolt, minf(_last_pitch * 0.9, 0.22))
+		_jolt *= exp(-6.0 * delta)
+	_last_chain = sim.chain_force
+	_last_pitch = maxf(_last_pitch, sim.pitch) if sim.pitch > 0.015 else 0.0
+
+	var near := clampf(sim.distance_feet() / 300.0, 0.0, 1.0)
+	var strength := 0.0
+	if pulling:
+		strength = 0.014 * sim.throttle + 0.035 * clampf(sim.slip, 0.0, 1.0) + 0.022 * near * sim.throttle
+	var shake := Vector3(sin(time * 71.0), sin(time * 93.0) + sin(time * 37.0) * 0.5, sin(time * 53.0) * 0.5) * strength
+	shake.y -= _jolt * cos(time * 40.0)
+
+	# Speed opens the view out; the last stretch closes it in.
+	var wide: float = WIDTHS[view]
+	if pulling:
+		wide += clampf(sim.tractor_v, 0.0, 6.0) * 1.1 - near * near * 9.0
+	fov = WIDTHS[view] if delta <= 0.0 else lerpf(fov, wide, 1.0 - exp(-3.0 * delta))
+	var wanted := axle + (VIEWS[view][0] as Vector3)
+	# Snap along the track, glide when the view changes. The camera trails a little,
+	# so the rig surges ahead of it.
+	_follow.z = wanted.z if delta <= 0.0 else lerpf(_follow.z, wanted.z, 1.0 - exp(-7.0 * delta))
 	var side := Vector2(wanted.x, wanted.y)
-	var now := side if delta <= 0.0 else Vector2(position.x, position.y).lerp(side, 1.0 - exp(-8.0 * delta))
-	position.x = now.x
-	position.y = now.y
-	look_at(axle + (VIEWS[view][1] as Vector3))
+	var now := side if delta <= 0.0 else Vector2(_follow.x, _follow.y).lerp(side, 1.0 - exp(-8.0 * delta))
+	_follow.x = now.x
+	_follow.y = now.y
+	position = _follow + shake
+	look_at(axle + (VIEWS[view][1] as Vector3) + shake * 0.4)

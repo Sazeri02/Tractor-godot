@@ -26,6 +26,8 @@ var _rear_wheels: Array[Node3D] = []
 var _front_wheels: Array[Node3D] = []
 var _dirt: Array[CPUParticles3D] = []
 var _smoke: CPUParticles3D
+var _dust: CPUParticles3D
+var _clock := 0.0
 
 
 func _ready() -> void:
@@ -42,6 +44,7 @@ func _ready() -> void:
 		Art.label(_body, str(number), Vector3(side * 0.392, 0.72, -1.62), side * PI / 2.0, 0.3)
 		_dirt.append(_build_dirt_spray(side))
 	_build_smoke()
+	_build_dust()
 	if ghost:
 		set_ghost()
 
@@ -65,6 +68,7 @@ func set_ghost() -> void:
 		label.outline_size = 0
 	for spray in _dirt:
 		spray.visible = false
+	_dust.visible = false
 	_smoke.visible = false
 	var tag := Label3D.new()
 	tag.text = "GHOST"
@@ -82,6 +86,11 @@ func show_sim(sim: PullSim) -> void:
 	position.z = -sim.tractor_x
 	position.y = -SINK * sim.track.dug_at(sim.tractor_x)
 	_body.rotation.x = maxf(sim.pitch, -0.03)
+	# The engine shakes the whole machine, most when it is labouring.
+	_clock += 1.0 / 60.0
+	var lugging := clampf((1800.0 - sim.engine_rpm()) / 1000.0, 0.0, 1.0) * sim.throttle
+	var shudder := 0.004 + 0.008 * sim.throttle + 0.014 * lugging
+	_body.position = Vector3(sin(_clock * 67.0) * shudder * 0.6, REAR_RADIUS + sin(_clock * 89.0) * shudder, 0.0)
 	for wheel in _rear_wheels:
 		wheel.rotation.x = -sim.wheel_angle
 	for wheel in _front_wheels:
@@ -93,17 +102,23 @@ func show_sim(sim: PullSim) -> void:
 		spray.emitting = spraying
 		spray.initial_velocity_min = 1.0 + slip_speed * 0.5
 		spray.initial_velocity_max = 2.0 + slip_speed * 1.1
+		spray.scale_amount_max = 1.5 + clampf(slip_speed * 0.25, 0.0, 1.4)
+	_dust.emitting = sim.phase == PullSim.Phase.PULLING and (spraying or sim.tractor_v > 0.6)
+	_dust.scale_amount_max = 1.0 + clampf(slip_speed * 0.3, 0.0, 1.5)
 	_smoke.emitting = sim.phase != PullSim.Phase.DONE
 	_smoke.initial_velocity_min = 0.6 + sim.throttle * 2.0
 	_smoke.initial_velocity_max = 0.9 + sim.throttle * 2.6
+	# Black and thick when the engine is dragged down.
+	_smoke.color = Color.WHITE.lerp(Color(0.25, 0.23, 0.22), clampf(lugging * 1.6, 0.0, 1.0))
+	_smoke.scale_amount_max = 1.0 + lugging * 1.4
 
 
 func _build_dirt_spray(side: float) -> CPUParticles3D:
 	var spray := CPUParticles3D.new()
 	spray.mesh = Art.mesh("Clod")
 	spray.position = Vector3(side * WHEEL_X, 0.14, 0.55)
-	spray.amount = 110
-	spray.lifetime = 0.9
+	spray.amount = 220
+	spray.lifetime = 1.1
 	spray.local_coords = false
 	spray.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	spray.emission_box_extents = Vector3(0.24, 0.06, 0.2)
@@ -118,6 +133,47 @@ func _build_dirt_spray(side: float) -> CPUParticles3D:
 	spray.emitting = false
 	add_child(spray)
 	return spray
+
+
+## A low cloud of clay dust thrown up behind the rear wheels.
+func _build_dust() -> void:
+	_dust = CPUParticles3D.new()
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color.WHITE
+	material.vertex_color_use_as_albedo = true
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var puff := SphereMesh.new()
+	puff.radius = 0.22
+	puff.height = 0.4
+	puff.radial_segments = 7
+	puff.rings = 4
+	puff.material = material
+	_dust.mesh = puff
+	_dust.position = Vector3(0, 0.25, 0.7)
+	_dust.amount = 36
+	_dust.lifetime = 1.6
+	_dust.local_coords = false
+	_dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	_dust.emission_box_extents = Vector3(1.0, 0.1, 0.3)
+	_dust.direction = Vector3(0, 0.5, 1)
+	_dust.spread = 35.0
+	_dust.gravity = Vector3(0, 0.3, 0)
+	_dust.initial_velocity_min = 0.3
+	_dust.initial_velocity_max = 1.4
+	_dust.scale_amount_min = 0.6
+	var growth := Curve.new()
+	growth.max_value = 3.0
+	growth.add_point(Vector2(0, 0.6))
+	growth.add_point(Vector2(1, 2.6))
+	_dust.scale_amount_curve = growth
+	var fade := Gradient.new()
+	fade.set_color(0, Color(0.72, 0.42, 0.27, 0.42))
+	fade.set_color(1, Color(0.8, 0.55, 0.38, 0.0))
+	_dust.color_ramp = fade
+	_dust.emitting = false
+	_dust.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_dust)
 
 
 ## Round grey puffs from the stack.
@@ -136,7 +192,7 @@ func _build_smoke() -> void:
 	puff.material = material
 	_smoke.mesh = puff
 	_smoke.position = Vector3(0.12, 2.08, -1.42)
-	_smoke.amount = 14
+	_smoke.amount = 30
 	_smoke.lifetime = 1.3
 	_smoke.local_coords = false
 	_smoke.direction = Vector3.UP
