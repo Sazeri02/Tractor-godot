@@ -23,8 +23,6 @@ var _last_feet := 0.0
 var _next_rattle := 0.0
 var _next_beat := 0.0
 var _was_last_ten := false
-var _was_blown := false
-var _in_green := false
 var _last_hit := 0.0
 
 
@@ -42,7 +40,7 @@ func _ready() -> void:
 	if saved.load(SETTINGS) == OK:
 		muted = saved.get_value("sound", "muted", false)
 	AudioServer.set_bus_mute(0, muted)
-	for name: String in ["engine_idle", "engine_load", "boost", "spin", "sled", "crowd", "stamp"]:
+	for name: String in ["engine_idle", "engine_load", "spin", "sled", "crowd", "stamp"]:
 		var player := AudioStreamPlayer.new()
 		var stream := (load(FOLDER + name + ".wav") as AudioStreamWAV).duplicate() as AudioStreamWAV
 		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
@@ -89,14 +87,6 @@ func show_sim(sim: PullSim, delta: float) -> void:
 	_clock += delta
 	var pulling := sim.phase == PullSim.Phase.PULLING
 	var rpm := sim.engine_rpm()
-	var rev := Feel.number(sim, "rev") if sim.phase == PullSim.Phase.READY else 0.0
-	if rev > 0.02:
-		rpm = 700.0 + rev * 1700.0
-		var constants := (sim.get_script() as Script).get_script_constant_map()
-		var green := rev >= float(constants.get("GREEN_FROM", 2.0)) and rev <= float(constants.get("GREEN_TO", 2.0))
-		if green and not _in_green:
-			play("ding", 0.6, 1.5)
-		_in_green = green
 	var feet := sim.distance_feet()
 	var near := clampf(feet / 300.0, 0.0, 1.0)
 	var last_ten: bool = pulling and Feel.flag(sim, "last_ten")
@@ -109,7 +99,6 @@ func show_sim(sim: PullSim, delta: float) -> void:
 	# A struggling engine shudders.
 	var shudder := 1.0 + lugging * 0.05 * sin(_clock * 43.0)
 	var pitch := clampf(rpm / ENGINE_RPM, 0.35, 2.2) * shudder
-	load_amount = maxf(load_amount, rev * 0.8)
 	_loop("engine_idle", 0.55 * (1.0 - load_amount * 0.75), pitch, delta)
 	_loop("engine_load", 0.75 * load_amount, pitch, delta)
 
@@ -117,7 +106,6 @@ func show_sim(sim: PullSim, delta: float) -> void:
 	_loop("spin", spin * 0.8, 0.8 + clampf(sim.wheel_speed / 20.0, 0.0, 0.7), delta)
 	var drag := clampf(sim.sled_v / 5.0, 0.0, 1.0) if sim.sled_v > 0.05 else 0.0
 	_loop("sled", drag * (0.45 + 0.55 * near), 0.7 + drag * 0.5, delta)
-	_loop("boost", 0.5 if Feel.flag(sim, "boosting") else 0.0, pitch, delta)
 	# The crowd builds with the distance, then comes to its feet in the last ten.
 	var excitement := near * near if pulling else 0.0
 	if last_ten:
@@ -136,11 +124,6 @@ func show_sim(sim: PullSim, delta: float) -> void:
 		play("heart", 0.7 + 0.3 * tension, 1.0 + tension * 0.15)
 		_next_beat = lerpf(0.85, 0.4, tension)
 
-	var gone := Feel.flag(sim, "blown")
-	if gone and not _was_blown:
-		play("thud", 1.0, 0.55)
-		play("clank0", 1.0, 0.5)
-	_was_blown = gone
 	_chain(sim, pulling, delta)
 	_impacts(sim)
 
@@ -151,8 +134,6 @@ func show_sim(sim: PullSim, delta: float) -> void:
 			if sim.ending == PullSim.Ending.FULL_PULL:
 				play("cheer", 1.0)
 				play("horn", 0.8, 1.12)
-			elif Feel.blown(sim):
-				play("groan", 0.9)
 			elif feet > 220.0:
 				play("cheer", 0.6, 0.94)
 			else:

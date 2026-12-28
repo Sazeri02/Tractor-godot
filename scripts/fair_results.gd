@@ -5,7 +5,7 @@ extends CanvasLayer
 signal garage_pressed
 signal again_pressed
 
-func show_fair(chosen: GarageSetup, feet: Array[float], repairs: int) -> void:
+func show_fair(chosen: GarageSetup, feet: Array[float]) -> void:
 	var best: float = feet.max()
 	var rows := Fair.standings(chosen.name, best, feet.size())
 	var place := Fair.place_of(best, feet.size())
@@ -33,8 +33,6 @@ func show_fair(chosen: GarageSetup, feet: Array[float], repairs: int) -> void:
 		pulls.append("Pull %d: %.1f ft" % [i + 1, feet[i]])
 	list.add_child(HudStyle.label(18, "    ".join(pulls)))
 	var money := "PRIZE  +$%d" % Fair.PRIZES[place - 1]
-	if repairs > 0:
-		money += "    REPAIRS  -$%d" % repairs
 	money += "    YOU HAVE  $%d" % chosen.money
 	var paid := HudStyle.label(22, money)
 	paid.add_theme_color_override("font_color", HudStyle.ACCENT)

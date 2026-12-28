@@ -19,32 +19,34 @@ signal garage_requested
 ## After a run ends, a fresh press of the gas starts the next one, but not before this.
 const RESTART_PAUSE := 0.5
 const REWIND_SECONDS := 0.7
-## Every pull of the fair has its own winding line of good dirt.
-const TRACK_SEEDS: Array[int] = [8, 31, 35]
+## What each pull of the fair is about. The numbers are in tuning.cfg.
+const PULL_NAMES: Array[String] = ["HARD DIRT", "DEEP MUD", "HEAVY SLED"]
+## The rival's lane, in metres right of the middle.
+const RIVAL_LANE := -4.9
+const RIVAL_PAINTS := {"RUSTY NAIL": Color("8a5a33"), "GREEN MACHINE": Color("2f7d32"), "BIG BERTHA": Color("28489c")}
 ## Time runs this fast in the last ten feet, so there is time to choose.
-const SLOW_MOTION := 0.45
+const SLOW_MOTION := 0.6
 const SLOW_DOWN_SECONDS := 0.25
-## Everything almost stops for an instant when something is timed perfectly.
+## Everything almost stops for an instant when the wheelie bars slam.
 const HIT_STOP := 0.12
-const HIT_STOP_SECONDS := 0.07
-const MY_BEST := "YOUR BEST"
+const HIT_STOP_SECONDS := 0.06
 const SEARCH_MICROSECONDS := 7000
 
 ## Holds the setup chosen in the garage.
 var tuning := Tuning.new()
 var tractor_number := 17
 
-## Markers passed in this pull, the last one's name, and the place this pull is good for.
-var rivals_passed := 0
-var rival_name := ""
-var place := 0
 ## This pull went further than any before it.
 var new_best := false
 
-## [name, feet] of every marker on the track, nearest first.
-var _marks: Array = []
 var _my_best := 0.0
-var _markers := RivalMarkers.new()
+var _pull := 1
+## Whoever pulls in the next lane. It has its own run and its own way of driving.
+var _rival_name := ""
+var _rival_sim: PullSim
+var _rival_driver: HumanDriver
+var _rival := TractorView.new()
+var _rival_sled := SledView.new()
 
 var _mode := Mode.PULL
 ## This pull's distance is on the score card, so it cannot be driven again.
@@ -68,9 +70,9 @@ var _panel := RetakePanel.new()
 var _sound := Sound.new()
 ## Part of a tick left over while time runs slowly.
 var _tick_part := 0.0
-## Real seconds left of a hit stop, and how many perfect moments have had theirs.
+## Real seconds left of a hit stop, and how many slams have had theirs.
 var _hit_stop := 0.0
-var _perfects_seen := 0
+var _slams_seen := 0
 ## The player asked for a retake before the mistake was found.
 var _wants_retake := false
 ## Drives instead of the player when the game is started with "-- --autopilot", for testing.
@@ -97,13 +99,9 @@ func _ready() -> void:
 	_ghost.number = tractor_number
 	_ghost.ghost = true
 	add_child(_ghost)
-	add_child(_markers)
 	_hud.setup(tuning)
 	_hud.restart_pressed.connect(restart)
 	_hud.garage_pressed.connect(func() -> void: garage_requested.emit())
-	_hud.throttle_dragged.connect(_driver.hold_slider)
-	_hud.steer_held.connect(_driver.hold_steer)
-	_hud.boost_held.connect(_driver.hold_boost)
 	add_child(_panel)
 	_panel.retake_pressed.connect(_on_retake_pressed)
 	_panel.new_pull_pressed.connect(restart)
@@ -111,13 +109,8 @@ func _ready() -> void:
 	start_pull(1, 3)
 
 
-## Puts a marker where each rival stopped. rivals is a list of [name, feet].
-func set_rivals(rivals: Array, my_best: float) -> void:
-	_my_best = my_best
-	_marks = rivals.duplicate()
-	if my_best > 0.0:
-		_marks.append([MY_BEST, my_best])
-	_marks.sort_custom(func(a: Array, b: Array) -> bool: return a[1] < b[1])
+func set_best(feet: float) -> void:
+	_my_best = feet
 
 
 ## Moves on once this pull has counted. Until then there is no starting over.
@@ -130,20 +123,21 @@ func restart() -> void:
 func start_pull(pull: int, pulls: int) -> void:
 	var final := pull == pulls
 	_counted = false
-	_hud.set_event("COUNTY FINAL" if final else "COUNTY FAIR", "PULL %d / %d" % [pull, pulls])
+	_hud.set_event("COUNTY FINAL" if final else "COUNTY FAIR", "PULL %d / %d  %s" % [pull, pulls, PULL_NAMES[pull - 1]])
 	var next_words := "SEE RESULTS  >" if final else "NEXT PULL  >"
 	_hud.set_next_words(next_words)
 	_panel.set_next_words(next_words)
 	_track.set_dusk(final)
-	_markers.place(_marks)
+	_pull = pull
 	new_best = false
 	_wants_retake = false
 	_mode = Mode.PULL
-	tuning.override("dirt", "track_seed", TRACK_SEEDS[(pull - 1) % TRACK_SEEDS.size()])
+	tuning.use_pull(pull)
 	_sim = PullSim.new(tuning)
 	_history = RunHistory.new()
 	_finder = null
 	_ghost.hide()
+	_place_rival()
 	_panel.hide_all()
 	_hud.practice = false
 	_begin_run()
@@ -155,8 +149,7 @@ func _begin_run() -> void:
 	_gas_let_go = false
 	_tractor.process_mode = Node.PROCESS_MODE_INHERIT
 	_track.use_track(_sim.track)
-	_count_rivals()
-	_perfects_seen = _perfect_moments()
+	_slams_seen = _sim.slams
 	_show(0.0)
 
 
@@ -202,7 +195,7 @@ func _physics_process(_delta: float) -> void:
 
 
 func _drive(delta: float) -> void:
-	if _sim.phase == PullSim.Phase.READY and _sim.rev == 0.0:
+	if _sim.phase == PullSim.Phase.READY:
 		if not _driver.gas_held():
 			_gas_let_go = true
 		if not _robot and (not _gas_let_go or not _driver.gas_held()):
@@ -212,6 +205,8 @@ func _drive(delta: float) -> void:
 			return
 	if _mode == Mode.RETAKE:
 		_ghost_history.replay_step(_ghost_sim)
+	else:
+		_rival_sim.step(_rival_driver.next_controls(_rival_sim))
 	if _sim.phase == PullSim.Phase.DONE:
 		# Let the tractor roll to a stop. This is only for show, so it is not recorded.
 		_sim.step(DriverControls.new())
@@ -221,7 +216,6 @@ func _drive(delta: float) -> void:
 	if _mode == Mode.PULL:
 		_history.add(_sim, controls)
 	_sim.step(controls)
-	_count_rivals()
 	if _sim.phase == PullSim.Phase.DONE:
 		_finish_run()
 
@@ -259,9 +253,9 @@ func _pace_time(delta: float) -> void:
 	var wanted := SLOW_MOTION if driving and _sim.last_ten else 1.0
 	# delta is already slowed down, so turn it back into real seconds.
 	var real := delta / Engine.time_scale
-	if _perfect_moments() > _perfects_seen and driving:
+	if _sim.slams > _slams_seen and driving:
 		_hit_stop = HIT_STOP_SECONDS
-	_perfects_seen = _perfect_moments()
+	_slams_seen = _sim.slams
 	if _hit_stop > 0.0:
 		_hit_stop -= real
 		Engine.time_scale = HIT_STOP if _hit_stop > 0.0 else wanted
@@ -295,22 +289,21 @@ func set_standing(words: String) -> void:
 	_hud.set_standing(words)
 
 
-func _perfect_moments() -> int:
-	return _sim.perfects + (1 if _sim.launch_grade == PullSim.Grade.PERFECT else 0)
-
-
-## Notices when the sled goes past a marker.
-func _count_rivals() -> void:
-	var feet := _sim.distance_feet()
-	var passed := 0
-	place = 1
-	for mark: Array in _marks:
-		if feet >= mark[1]:
-			passed += 1
-			rival_name = mark[0]
-		elif mark[0] != MY_BEST:
-			place += 1
-	rivals_passed = passed
+## Puts this pull's rival in the next lane. It drives a stock tractor on the same ground.
+func _place_rival() -> void:
+	for old: Node in [_rival, _rival_sled]:
+		old.queue_free()
+	_rival_name = Fair.BESIDE[_pull - 1]
+	_rival_sim = Fair.rival_sim(_pull)
+	_rival_driver = Fair.rival_driver(_pull)
+	_rival = TractorView.new()
+	_rival.lane = RIVAL_LANE
+	_rival.other_paint = RIVAL_PAINTS[_rival_name]
+	_rival.number = 20 + _pull
+	_rival_sled = SledView.new()
+	_rival_sled.lane = RIVAL_LANE
+	add_child(_rival)
+	add_child(_rival_sled)
 
 
 ## Takes the pull's own display off the screen, under the results.
@@ -332,6 +325,8 @@ func _on_retake_pressed() -> void:
 		_ghost_feet = _sim.distance_feet()
 		_start_index = _finder.snapshot_index
 	_mode = Mode.REWIND
+	_rival.hide()
+	_rival_sled.hide()
 	_hud.practice = true
 	_ghost.hide()
 	_panel.hide_all()
@@ -377,10 +372,13 @@ func _show(delta: float) -> void:
 	_tractor.show_sim(_sim)
 	_sled.show_sim(_sim)
 	_track.show_sim(_sim)
-	_markers.show_distance(_sim.distance_feet())
 	_camera.show_sim(_sim, delta)
 	_sound.show_sim(_sim, delta)
 	_hud.waiting = _mode in [Mode.REWIND, Mode.READY]
+	if _mode != Mode.RETAKE and _rival.visible:
+		_rival.show_sim(_rival_sim)
+		_rival_sled.show_sim(_rival_sim)
+		_hud.show_gap(_rival_name, _sim.distance_feet() - _rival_sim.distance_feet(), _rival_sim.phase)
 	_hud.show_sim(_sim, delta)
 	if _mode == Mode.RETAKE:
 		_ghost.show_sim(_ghost_sim)

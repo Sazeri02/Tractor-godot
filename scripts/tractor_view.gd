@@ -18,6 +18,10 @@ const SINK := 0.16
 var number := 17
 ## Turn off before adding to the scene to show the tractor empty, as in the garage.
 var with_driver := true
+## Which lane it drives in, in metres right of the middle.
+var lane := 0.0
+## Set before adding to the scene to paint this one tractor differently from the player's.
+var other_paint := Color.TRANSPARENT
 ## Set before adding to the scene to draw the see-through ghost of an earlier try.
 var ghost := false
 
@@ -30,9 +34,6 @@ var _numbers: Array[Label3D] = []
 var _dust: CPUParticles3D
 var _slams: Array[CPUParticles3D] = []
 var _last_hits := Vector2.ZERO
-var _last_streak := 0
-var _last_releases := 0
-var _last_shove := 0.0
 var _clock := 0.0
 
 
@@ -49,6 +50,7 @@ func _ready() -> void:
 				Vector3(side * FRONT_WHEEL_X, FRONT_RADIUS - REAR_RADIUS, -WHEELBASE)))
 		_numbers.append(Art.label(_body, str(number), Vector3(side * 0.392, 0.72, -1.62), side * PI / 2.0, 0.3))
 		_dirt.append(_build_dirt_spray(side))
+	_build_bars()
 	_build_smoke()
 	_build_dust()
 	# Behind for the wheelie bars, in front for the nose.
@@ -56,6 +58,8 @@ func _ready() -> void:
 		_slams.append(_build_slam(z))
 	if ghost:
 		set_ghost()
+	elif other_paint.a > 0.0:
+		_repaint()
 
 
 ## Repaints the number plates.
@@ -65,9 +69,27 @@ func set_number(value: int) -> void:
 		plate.text = str(value)
 
 
-## Where the chain hooks on, in the world.
-func hitch_point(pitch: float) -> Vector3:
-	return position + Vector3(0, REAR_RADIUS, 0) + HITCH.rotated(Vector3.RIGHT, maxf(pitch, -0.03))
+## The wheelie bars. Their ends touch the ground just as the simulation says they hit.
+func _build_bars() -> void:
+	var paint := Shapes.paint(Color("e8b21c"))
+	var rubber := Shapes.paint(Color("28252a"), 1.0)
+	for side: float in [-1.0, 1.0]:
+		var bar := Shapes.box(_body, Vector3(0.09, 0.09, 1.3), Vector3(side * 0.48, -0.16, 0.92), paint)
+		bar.rotation.x = 0.06
+		Shapes.wheel(_body, 0.12, 0.12, Vector3(side * 0.48, -0.2, 1.52), rubber)
+
+
+func _repaint() -> void:
+	var swaps := {Art.material("red"): other_paint, Art.material("red_dark"): other_paint.darkened(0.3)}
+	for material: ShaderMaterial in swaps.keys():
+		var painted: ShaderMaterial = material.duplicate()
+		painted.set_shader_parameter("color", swaps[material])
+		swaps[material] = painted
+	for node: MeshInstance3D in _body.find_children("*", "MeshInstance3D", true, false):
+		for i in node.mesh.get_surface_count():
+			var paint: Material = swaps.get(node.mesh.surface_get_material(i))
+			if paint:
+				node.set_surface_override_material(i, paint)
 
 
 ## Turns this tractor into the see-through blue ghost of an earlier try.
@@ -101,19 +123,24 @@ func set_ghost() -> void:
 
 
 func show_sim(sim: PullSim) -> void:
-	var dug := sim.track.dug_at(sim.tractor_x, sim.lane - WHEEL_X) + sim.track.dug_at(sim.tractor_x, sim.lane + WHEEL_X)
-	position = Vector3(sim.lane, -SINK * dug / 2.0, -sim.tractor_x)
-	rotation.y = -sim.yaw
-	_body.rotation.x = maxf(sim.pitch, -0.03)
+	var dug := sim.track.dug_at(sim.tractor_x, -WHEEL_X) + sim.track.dug_at(sim.tractor_x, WHEEL_X)
+	var ground := sim.track.height_at(sim.tractor_x)
+	position = Vector3(lane, ground - SINK * dug / 2.0, -sim.tractor_x)
+	# With the nose down the front wheels follow the ground.
+	var front := sim.track.height_at(sim.tractor_x + WHEELBASE) - ground
+	var tilt := sim.pitch + atan2(front, WHEELBASE) * (1.0 - clampf(sim.nose() * 4.0, 0.0, 1.0))
+	_body.rotation.x = tilt
 	# The engine shakes the whole machine, most when it is labouring.
 	_clock += 1.0 / 60.0
 	var lugging := clampf((1800.0 - sim.engine_rpm()) / 1000.0, 0.0, 1.0) * sim.throttle
 	var shudder := 0.004 + 0.008 * sim.throttle + 0.014 * lugging
-	_body.position = Vector3(sin(_clock * 67.0) * shudder * 0.6, REAR_RADIUS + sin(_clock * 89.0) * shudder, 0.0)
+	_body.position = Vector3(sin(_clock * 67.0) * shudder * 0.6, REAR_RADIUS - sim.squat + sin(_clock * 89.0) * shudder, 0.0)
 	for wheel in _rear_wheels:
 		wheel.rotation.x = -sim.wheel_angle
+		# The tires squash instead of sinking into the ground.
+		wheel.position.y = sim.squat
 	for wheel in _front_wheels:
-		wheel.rotation = Vector3(-sim.tractor_x / FRONT_RADIUS, -sim.steer * 0.5, 0)
+		wheel.rotation.x = -sim.tractor_x / FRONT_RADIUS
 
 	var slip_speed := sim.wheel_speed * REAR_RADIUS - sim.tractor_v
 	var spraying := slip_speed > 0.5 and sim.phase == PullSim.Phase.PULLING
@@ -129,25 +156,6 @@ func show_sim(sim: PullSim) -> void:
 			_slams[i].initial_velocity_max = 2.0 + hits[i] * 4.0
 			_slams[i].restart()
 	_last_hits = hits
-	# Dirt leaps off the tyres for a perfect start, a boost and a growing streak.
-	var streak := int(Feel.number(sim, "streak"))
-	var releases := int(Feel.number(sim, "release_count"))
-	var grade := int(Feel.number(sim, "release_grade"))
-	var power := 0.0
-	if releases > _last_releases and grade in [Juice.GOOD, Juice.PERFECT]:
-		power = 1.0 if grade == Juice.PERFECT else 0.6
-	elif streak > _last_streak:
-		power = minf(0.2 + streak * 0.14, 0.9)
-	var shove := Feel.number(sim, "shove")
-	if shove > _last_shove + 0.3:
-		power = 1.0
-	_last_shove = shove
-	if power > 0.0:
-		_slams[0].scale_amount_max = 0.8 + power * 1.4
-		_slams[0].initial_velocity_max = 1.5 + power * 4.0
-		_slams[0].restart()
-	_last_streak = streak
-	_last_releases = releases
 	_dust.emitting = sim.phase == PullSim.Phase.PULLING and (spraying or sim.tractor_v > 0.6)
 	_dust.scale_amount_max = 1.0 + clampf(slip_speed * 0.3, 0.0, 1.5)
 	_smoke.emitting = sim.phase != PullSim.Phase.DONE
@@ -156,9 +164,6 @@ func show_sim(sim: PullSim) -> void:
 	# Black and thick when the engine is dragged down.
 	_smoke.color = Color.WHITE.lerp(Color(0.25, 0.23, 0.22), clampf(lugging * 1.6, 0.0, 1.0))
 	_smoke.scale_amount_max = 1.0 + lugging * 1.4
-	if Feel.flag(sim, "boosting") or Feel.number(sim, "heat") > 0.75:
-		_smoke.color = Color(0.2, 0.18, 0.17)
-		_smoke.scale_amount_max = 2.4
 
 
 func _build_dirt_spray(side: float) -> CPUParticles3D:

@@ -10,6 +10,9 @@ const WHEEL_RADIUS := 0.4
 const HITCH := Vector3(0, 0.45, -0.18)
 const LINK := 0.17
 
+## Which lane it is in, in metres right of the middle.
+var lane := 0.0
+
 var _box: Node3D
 var _wheels: Array[Node3D] = []
 var _links: Array[MeshInstance3D] = []
@@ -26,9 +29,11 @@ func _ready() -> void:
 
 
 func show_sim(sim: PullSim) -> void:
-	position = Vector3(sim.sled_lane, 0, -sim.sled_x + FRONT_OFFSET)
-	rotation.y = atan2(sim.sled_lane - sim.lane, 4.0)
-	_box.position = Vector3(0, 1.13, lerpf(3.95, 1.1, sim.box_progress()))
+	# The skid digs in at the front while the wheels at the back stay where they are.
+	position = Vector3(lane, -sim.sled_dive, -sim.sled_x + FRONT_OFFSET)
+	rotation.x = -sim.sled_dive / LENGTH
+	# The box slips forward one notch at a time.
+	_box.position = Vector3(0, 1.13, lerpf(3.95, 1.1, sim.box_shown()))
 	for wheel in _wheels:
 		wheel.rotation.x = -sim.sled_x / WHEEL_RADIUS
 	_lay_chain(sim)
@@ -36,10 +41,10 @@ func show_sim(sim: PullSim) -> void:
 
 ## Links from the sled to the tractor's drawbar, hanging low until pulled tight.
 func _lay_chain(sim: PullSim) -> void:
-	var pitch := maxf(sim.pitch, -0.03)
+	var pitch := sim.pitch
 	var on_tractor := Vector3(0, TractorView.REAR_RADIUS, 0) + TractorView.HITCH.rotated(Vector3.RIGHT, pitch)
-	var hook := transform.affine_inverse() \
-			* (Vector3(sim.lane, 0, -sim.tractor_x) + on_tractor.rotated(Vector3.UP, -sim.yaw))
+	var ground := sim.track.height_at(sim.tractor_x) - sim.squat
+	var hook := transform.affine_inverse() * (Vector3(lane, ground, -sim.tractor_x) + on_tractor)
 	var sag := 0.02 if sim.chain_force > 0.0 else 0.22
 	var span := HITCH.distance_to(hook)
 	var count := clampi(ceili(span / LINK), 2, _links.size())

@@ -3,17 +3,16 @@ extends Camera3D
 ## Follows the tractor. C switches between the views.
 
 ## Each view: where the camera sits and where it looks, both measured from the rear axle.
-## Behind the tractor for driving, side on, front quarter, and over the sled.
+## Low at the side for driving, because the nose is the whole game. Then behind, front
+## quarter, and over the sled.
 const VIEWS: Array[Array] = [
+	[Vector3(9.2, 2.7, 3.4), Vector3(-1.2, 1.2, -2.6)],
 	[Vector3(1.5, 5.6, 9.6), Vector3(0.1, 0.6, -5.0)],
-	[Vector3(13.6, 2.8, 0.4), Vector3(0, 1.58, 0.4)],
 	[Vector3(12.0, 5.6, -3.6), Vector3(-2.6, 1.0, 1.4)],
 	[Vector3(8.8, 5.1, 15.2), Vector3(-1.4, 1.7, 1.4)],
 ]
 ## How wide each view looks, in degrees. Width is held, so phones see the whole rig.
-const WIDTHS: Array[float] = [62.0, 63.0, 60.0, 56.0]
-
-const SIDE_FOLLOW := 0.6
+const WIDTHS: Array[float] = [64.0, 62.0, 60.0, 56.0]
 
 var view := 0
 
@@ -37,8 +36,7 @@ func next_view() -> void:
 
 
 func show_sim(sim: PullSim, delta: float) -> void:
-	# Moving across only part of the way shows the player how far they have steered.
-	var axle := Vector3(sim.lane * SIDE_FOLLOW, 0, -sim.tractor_x)
+	var axle := Vector3(0, 0, -sim.tractor_x)
 	var pulling := sim.phase == PullSim.Phase.PULLING
 	var time := sim.tick / float(PullSim.TICKS_PER_SECOND)
 	# Jolts: the chain snapping tight, and the nose slamming down.

@@ -250,10 +250,10 @@ func _build() -> void:
 	_setup_page.add_child(HSeparator.new())
 
 	_add_slider(_setup_page, "TIRE PRESSURE", _psi, Vector3(6, 24, 1), _setup.psi,
-			"Soft suits pale dry dirt. Firm suits dark damp dirt.",
+			"Soft suits mud. Firm suits hard dirt.",
 			func(value: float) -> void: _setup.psi = value)
 	_add_slider(_setup_page, "FRONT BALLAST", _ballast, Vector3(0, 400, 25), _setup.ballast,
-			"More keeps the nose down. Less puts more weight on the rear.",
+			"More makes the nose easier to hold. Less pulls harder.",
 			func(value: float) -> void: _setup.ballast = value)
 
 	_track_button.focus_mode = Control.FOCUS_ALL
