@@ -32,6 +32,15 @@ const LOOKS := {
 	"trunk": ["6a4429", 0.2],
 	"bench": ["9a9ca4", 0.1],
 	"bench_dark": ["5c5e68", 0.1],
+	"concrete": ["8f877f", 0.3, {"chip_color": "7a726a", "mottle": 0.12, "roughness": 0.9}],
+	"paint_line": ["d9a826", 0.6, {"chip_color": "8f877f"}],
+	"sheet": ["a9a7a6", 0.1],
+	"sheet_rib": ["bdbbb9", 0.1],
+	"sheet_dark": ["6c6a6c", 0.1],
+	"frame": ["7c2f27", 0.2],
+	"lamp_glow": ["fff6dd", 0.0, {"glow": "fff0c8"}],
+	"toolbox": ["4c5a4a", 0.3],
+	"toolchest": ["b3291f", 0.15],
 	"jeans": ["33486b", 0.0],
 	"skin": ["c98f68", 0.0],
 	"shirt_blue": ["2b6cb0", 0.0],
@@ -76,6 +85,12 @@ static func material(name: String) -> ShaderMaterial:
 				made.set_shader_parameter(key, Color(value) if value is String else value)
 		_materials[name] = made
 	return _materials[name]
+
+
+## Repaints the tractor, everywhere it is shown.
+static func set_paint(color: Color) -> void:
+	material("red").set_shader_parameter("color", color)
+	material("red_dark").set_shader_parameter("color", color.darkened(0.3))
 
 
 static func mesh(name: String) -> Mesh:

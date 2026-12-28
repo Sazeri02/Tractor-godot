@@ -8,6 +8,8 @@ uniform float data_length = 125.0;
 uniform float sled_front = 0.0;
 uniform float sled_start = 0.0;
 uniform float wheel_x = 0.85;
+// 1 at dusk, when the floodlights throw warm pools on the clay.
+uniform float lamps = 0.0;
 
 varying vec3 world;
 
@@ -60,8 +62,8 @@ void fragment() {
 	float quality = texture(data, vec2((along + wobble - data_start) / data_length, 0.5)).r;
 	float dug = texture(data, vec2((along - data_start) / data_length, 0.5)).g;
 
-	vec3 pale = vec3(0.66, 0.36, 0.22);
-	vec3 dark = vec3(0.37, 0.16, 0.10);
+	vec3 pale = vec3(0.70, 0.40, 0.26);
+	vec3 dark = vec3(0.43, 0.21, 0.14);
 	vec3 color = mix(pale, dark, smoothstep(0.12, 0.88, quality));
 	// Fade the detail far away so it does not shimmer.
 	float near = 1.0 - smoothstep(18.0, 60.0, length(VERTEX));
@@ -84,6 +86,9 @@ void fragment() {
 	color = mix(color, vec3(0.21, 0.085, 0.05) * bars * (1.0 + chunk), churn * 0.9);
 
 	ALBEDO = color;
+	float pool = 0.5 + 0.5 * cos((world.z - 8.0) * 6.2831853 / 24.0);
+	float reach = 1.0 - smoothstep(2.0, 14.0, abs(world.x + 5.0));
+	EMISSION = color * vec3(1.0, 0.62, 0.25) * lamps * pool * reach * 0.75;
 	ROUGHNESS = mix(1.0, 0.82, quality);
 	SPECULAR = 0.15;
 }

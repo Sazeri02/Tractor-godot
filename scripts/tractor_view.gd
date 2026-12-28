@@ -16,6 +16,8 @@ const HITCH := Vector3(0, -0.22, 0.86)
 const SINK := 0.16
 
 var number := 17
+## Turn off before adding to the scene to show the tractor empty, as in the garage.
+var with_driver := true
 ## Set before adding to the scene to draw the see-through ghost of an earlier try.
 var ghost := false
 
@@ -31,7 +33,8 @@ func _ready() -> void:
 	_body.position.y = REAR_RADIUS
 	add_child(_body)
 	Art.place(_body, "TractorBody")
-	Art.place(_body, "Driver")
+	if with_driver:
+		Art.place(_body, "Driver")
 	for side: float in [-1.0, 1.0]:
 		_rear_wheels.append(Art.place(_body, "RearWheel", Vector3(side * WHEEL_X, 0, 0)))
 		_front_wheels.append(Art.place(_body, "FrontWheel",

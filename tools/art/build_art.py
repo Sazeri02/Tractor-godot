@@ -484,7 +484,7 @@ def lights():
     box("steel_dark", (0.25, 1.35, 1.9), (0, 9.3, 0), 0.03)
     for y in (8.98, 9.6):
         for z in (-0.6, 0, 0.6):
-            box("lamp_white", (0.08, 0.48, 0.48), (0.16, y, z), 0.06)
+            box("lamp_white", (0.1, 0.48, 0.48), (0.16, y, z), 0.02)
     finish("Lights")
 
 
@@ -503,6 +503,55 @@ def treeline():
     finish("Treeline")
 
 
+def garage():
+    """A pole barn workshop, open on the -x side. The tractor stands at the origin."""
+    box("concrete", (17.0, 0.1, 15.0), (0, -0.05, 0))
+    for z in (-2.6, 2.6):
+        box("paint_line", (9.0, 0.006, 0.12), (0.2, 0.004, z))
+    box("paint_line", (0.12, 0.006, 5.2), (-4.3, 0.005, 0))
+    # Back wall (-z) and right wall (+x): ribbed sheet metal.
+    box("sheet", (10.6, 5.2, 0.1), (1.7, 2.6, -6.0))
+    for i in range(35):
+        box("sheet_rib", (0.1, 5.2, 0.06), (-3.45 + i * 0.3, 2.6, -5.93))
+    box("sheet", (0.1, 5.2, 12.0), (7.0, 2.6, 0))
+    for i in range(40):
+        box("sheet_rib", (0.06, 5.2, 0.1), (6.93, 2.6, -5.9 + i * 0.3))
+    # Red steel frame.
+    for x in (-3.6, 1.6, 6.8):
+        box("frame", (0.22, 5.2, 0.22), (x, 2.6, -5.8), 0.02)
+        beam("frame", (x, 5.1, -5.8), (x, 5.9, 1.5), 0.16)
+        beam("frame", (x, 4.0, -5.8), (x, 5.15, -4.4), 0.1)
+    for y in (2.3, 5.1):
+        box("frame", (10.5, 0.14, 0.12), (1.6, y, -5.8))
+    for z in (-5.8, -3.0, 0.0):
+        box("frame", (13.0, 0.12, 0.14), (0.6, 5.2 + (z + 5.8) * 0.1, z))
+    box("sheet_dark", (18.0, 0.08, 6.0), (0, 6.4, -4.0), rx=-0.1)
+    # Hanging lamp.
+    for x in (-0.5, 0.5):
+        cyl("black", 0.015, (x, 5.4, -2.0), (x, 3.45, -2.0), 6)
+    side("black", -0.8, 0.8, [(-2.25, 3.27), (-1.75, 3.27), (-1.85, 3.47), (-2.15, 3.47)])
+    box("lamp_glow", (1.45, 0.04, 0.36), (0, 3.25, -2.0))
+    # Workbench with a toolbox.
+    box("wood", (3.0, 0.13, 0.9), (1.4, 0.98, -5.2), 0.02)
+    for x in (0.05, 2.75):
+        for z in (-5.55, -4.85):
+            box("wood", (0.13, 0.95, 0.13), (x, 0.47, z), 0.015)
+    box("wood", (2.8, 0.08, 0.7), (1.4, 0.32, -5.2), 0.01)
+    box("toolbox", (0.75, 0.32, 0.36), (1.8, 1.21, -5.2), 0.03)
+    box("black", (0.4, 0.05, 0.06), (1.8, 1.4, -5.2), 0.01)
+    # Spare tyres.
+    for k in range(2):
+        torus("rubber", 0.45, 0.2, (3.9, 0.2 + k * 0.4, -5.0), 1, 16, 8)
+    # Rolling tool chest.
+    box("toolchest", (1.25, 1.25, 0.6), (5.5, 0.85, -5.0), 0.035)
+    for k in range(6):
+        box("metal", (1.0, 0.035, 0.03), (5.5, 0.45 + k * 0.17, -4.68), 0.006)
+    for x in (4.98, 6.02):
+        cyl("black", 0.11, (x - 0.04, 0.11, -4.8), (x + 0.04, 0.11, -4.8), 10)
+    finish("Garage")
+
+
+garage()
 tractor_body()
 driver()
 rear_wheel()

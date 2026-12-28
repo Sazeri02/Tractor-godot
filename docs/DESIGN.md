@@ -10,6 +10,7 @@ A realistic 3D tractor-pulling simulator in Godot 4.8. Start with an old farm tr
 - The pull runs on our own physics in `scripts/pull_sim.gd`, not on Jolt. Rewind and the ghost need a run that repeats exactly, and Jolt does not promise that. Jolt stays switched on for loose props later.
 - Blender 5.3.1 (headless) for cleaning Sketchfab models. Runs from the command line only.
 - Art direction (Thomas, 2026-12-28): clean stylized low-poly, worn paint, warm light, chunky dirt, matching Thomas's four pictures. All models are built by `tools/art/build_art.py` into `assets/models/art.glb`; colours and wear are set by material name in `scripts/art.gd`. No downloaded models are in the game. Rebuild with `blender -b --python tools/art/build_art.py`.
+- Built but not yet switched on: the evening look (`TrackView.set_dusk(true)`) and the garage (`scenes/garage.tscn`, with `set_paint`, `set_number`, `turn_by` on `GarageView`). The county fair thread wires them up.
 - Any downloaded asset needs a license that allows commercial use and a public repo, with its credit in `assets/sketchfab_credits/`. The Sketchfab API key stays out of the repo, scripts and commits.
 
 ## Folder layout
