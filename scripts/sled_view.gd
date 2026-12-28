@@ -26,7 +26,8 @@ func _ready() -> void:
 
 
 func show_sim(sim: PullSim) -> void:
-	position.z = -sim.sled_x + FRONT_OFFSET
+	position = Vector3(sim.sled_lane, 0, -sim.sled_x + FRONT_OFFSET)
+	rotation.y = atan2(sim.sled_lane - sim.lane, 4.0)
 	_box.position = Vector3(0, 1.13, lerpf(3.95, 1.1, sim.box_progress()))
 	for wheel in _wheels:
 		wheel.rotation.x = -sim.sled_x / WHEEL_RADIUS
@@ -36,8 +37,9 @@ func show_sim(sim: PullSim) -> void:
 ## Links from the sled to the tractor's drawbar, hanging low until pulled tight.
 func _lay_chain(sim: PullSim) -> void:
 	var pitch := maxf(sim.pitch, -0.03)
-	var hook := Vector3(0, TractorView.REAR_RADIUS, -sim.tractor_x - position.z) \
-			+ TractorView.HITCH.rotated(Vector3.RIGHT, pitch)
+	var on_tractor := Vector3(0, TractorView.REAR_RADIUS, 0) + TractorView.HITCH.rotated(Vector3.RIGHT, pitch)
+	var hook := transform.affine_inverse() \
+			* (Vector3(sim.lane, 0, -sim.tractor_x) + on_tractor.rotated(Vector3.UP, -sim.yaw))
 	var sag := 0.02 if sim.chain_force > 0.0 else 0.22
 	var span := HITCH.distance_to(hook)
 	var count := clampi(ceili(span / LINK), 2, _links.size())

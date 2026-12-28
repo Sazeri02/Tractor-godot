@@ -1,13 +1,18 @@
 class_name DriverInput
 extends Node
-## One-button driving. Hold any gas control to open the throttle, let go to ease off.
-## Gas is Space, W, the up arrow, or pressing anywhere on the screen. W is checked by
-## position and by letter, so it works on every keyboard layout.
+## Reads the keys, the screen and a gamepad.
+##
+## Gas is the up arrow, W, or pressing anywhere on the screen: hold it to open the
+## throttle, let go to ease off. Left and right, or A and D, steer. Space boosts while the
+## gas is held, and is plain gas on its own. Letters are checked by position and by
+## letter, so they work on every keyboard layout.
 ## The on-screen throttle and a gamepad trigger can hold any amount in between.
 
 signal restart_pressed
 signal camera_pressed
 signal retake_pressed
+
+const STICK_DEAD_ZONE := 0.15
 
 ## 0 is closed, 1 is wide open.
 var throttle := 0.0
@@ -19,6 +24,9 @@ var screen_is_gas := true
 var _pressing_screen := false
 ## Where the on-screen throttle is being held, or -1 when nobody is touching it.
 var _slider := -1.0
+## Held on-screen buttons.
+var _button_steer := 0.0
+var _button_boost := false
 
 
 func setup(tuning: Tuning) -> void:
@@ -31,17 +39,51 @@ func hold_slider(value: float) -> void:
 	_slider = value
 
 
+## The on-screen steering buttons: -1 left, 1 right, 0 when let go.
+func hold_steer(value: float) -> void:
+	_button_steer = value
+
+
+## The on-screen boost button. It opens the throttle too, so one thumb is enough.
+func hold_boost(held: bool) -> void:
+	_button_boost = held
+
+
 func gas_held() -> bool:
-	return _pressing_screen or _slider > 0.05 or _trigger() > 0.05 \
-			or Input.is_physical_key_pressed(KEY_SPACE) or Input.is_physical_key_pressed(KEY_UP) \
-			or Input.is_physical_key_pressed(KEY_W) or Input.is_key_pressed(KEY_W)
+	return _gas_without_space() or _space()
+
+
+func boost_held() -> bool:
+	return _button_boost or (_space() and _gas_without_space()) \
+			or Input.is_joy_button_pressed(0, JOY_BUTTON_A) \
+			or Input.is_joy_button_pressed(0, JOY_BUTTON_RIGHT_SHOULDER)
+
+
+## -1 is left, 1 is right.
+func steer() -> float:
+	var stick := Input.get_joy_axis(0, JOY_AXIS_LEFT_X)
+	if absf(stick) > STICK_DEAD_ZONE:
+		return stick
+	var turn := _button_steer
+	if _key(KEY_LEFT) or _key(KEY_A):
+		turn -= 1.0
+	if _key(KEY_RIGHT) or _key(KEY_D):
+		turn += 1.0
+	return clampf(turn, -1.0, 1.0)
+
+
+func controls() -> DriverControls:
+	# The first touch of the gas starts the pull. The clutch looks after itself.
+	return DriverControls.make(throttle, steer(), boost_held(), throttle > 0.0)
 
 
 ## Call once per physics tick.
 func update(delta: float) -> void:
 	# The slider and the trigger ask for an exact amount. A key asks for everything.
 	var wanted := 1.0 if gas_held() else 0.0
-	if _slider >= 0.0:
+	if _button_boost:
+		wanted = 1.0
+	elif _slider >= 0.0:
 		wanted = _slider
 	elif _trigger() > 0.05:
 		wanted = _trigger()
@@ -63,7 +105,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				camera_pressed.emit()
 	elif event is InputEventJoypadButton and event.pressed:
 		match event.button_index:
-			JOY_BUTTON_A, JOY_BUTTON_START:
+			JOY_BUTTON_START:
 				restart_pressed.emit()
 			JOY_BUTTON_X:
 				retake_pressed.emit()
@@ -80,6 +122,21 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		_pressing_screen = false
 		_slider = -1.0
+		_button_steer = 0.0
+		_button_boost = false
+
+
+func _gas_without_space() -> bool:
+	return _pressing_screen or _button_boost or _slider > 0.05 or _trigger() > 0.05 \
+			or _key(KEY_UP) or _key(KEY_W)
+
+
+func _space() -> bool:
+	return Input.is_physical_key_pressed(KEY_SPACE)
+
+
+func _key(key: Key) -> bool:
+	return Input.is_physical_key_pressed(key) or Input.is_key_pressed(key)
 
 
 func _trigger() -> float:

@@ -43,7 +43,7 @@ func work(budget: int) -> void:
 		for i in 10:
 			if _sim.phase == PullSim.Phase.DONE:
 				break
-			_sim.step(_driver.next_throttle(_sim), true)
+			_sim.step(_driver.next_controls(_sim))
 		if _sim.phase == PullSim.Phase.DONE:
 			_possible.append(_sim.distance_feet())
 			if _possible.size() == _points.size():

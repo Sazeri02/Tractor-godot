@@ -10,8 +10,13 @@ const NEAR_Z := 30.0
 const FAR_Z := -150.0
 
 var _material := ShaderMaterial.new()
-var _image: Image
-var _texture: ImageTexture
+## Dirt quality and digging, one dot per cell of the Track.
+var _cells := PackedByteArray()
+var _dirt_texture: ImageTexture
+## Where the tractor drove, one dot per row: how far across, and whether it has passed.
+var _trail := PackedByteArray()
+var _trail_texture: ImageTexture
+var _last_row := 0
 var _dusk_only: Array[Node3D] = []
 var _clouds := Node3D.new()
 # A fixed seed keeps the scenery the same every time. It never touches the physics.
@@ -46,26 +51,47 @@ func _ready() -> void:
 	set_dusk(false)
 
 
-## Call once when a run starts.
+## Call once when a run starts, and after every jump to another moment.
 func use_track(track: Track) -> void:
-	_image = Image.create_empty(track.quality.size(), 1, false, Image.FORMAT_RG8)
-	_texture = ImageTexture.create_from_image(_image)
-	_material.set_shader_parameter("data", _texture)
+	_cells.resize(Track.ROWS * Track.COLUMNS * 2)
+	for i in track.quality.size():
+		_cells[i * 2] = int((track.quality[i] * 0.5 + 0.5) * 255.0)
+		_cells[i * 2 + 1] = int(track.dug[i] * 255.0)
+	_trail.resize(Track.ROWS * 2)
+	_dirt_texture = ImageTexture.create_from_image(_dirt_image())
+	_trail_texture = ImageTexture.create_from_image(_trail_image())
+	_material.set_shader_parameter("data", _dirt_texture)
+	_material.set_shader_parameter("trail", _trail_texture)
 	_material.set_shader_parameter("data_start", Track.START)
 	_material.set_shader_parameter("data_length", Track.LENGTH)
+	_material.set_shader_parameter("data_left", Track.LEFT)
+	_material.set_shader_parameter("data_width", Track.COLUMNS * Track.COLUMN_WIDTH)
 	_material.set_shader_parameter("sled_start", -SledView.FRONT_OFFSET - SledView.LENGTH)
 
 
+## Only the rows the tractor has touched since the last frame can have changed.
 func show_sim(sim: PullSim) -> void:
-	var bytes := PackedByteArray()
-	var count := sim.track.quality.size()
-	bytes.resize(count * 2)
-	for i in count:
-		bytes[i * 2] = int((sim.track.quality[i] * 0.5 + 0.5) * 255.0)
-		bytes[i * 2 + 1] = int(sim.track.dug[i] * 255.0)
-	_image.set_data(count, 1, false, Image.FORMAT_RG8, bytes)
-	_texture.update(_image)
+	var row := sim.track.row_at(sim.tractor_x)
+	for r in range(maxi(mini(_last_row, row) - 1, 0), row + 2):
+		for i in range(r * Track.COLUMNS, (r + 1) * Track.COLUMNS):
+			_cells[i * 2 + 1] = int(sim.track.dug[i] * 255.0)
+	var across := int(clampf((sim.lane - Track.LEFT) / (Track.COLUMNS * Track.COLUMN_WIDTH), 0.0, 1.0) * 255.0)
+	# Everything ahead is marked as not driven on yet, which also cleans up after a rewind.
+	for r in range(mini(_last_row, row), Track.ROWS):
+		_trail[r * 2] = across
+		_trail[r * 2 + 1] = 255 if r <= row else 0
+	_last_row = row
+	_dirt_texture.update(_dirt_image())
+	_trail_texture.update(_trail_image())
 	_material.set_shader_parameter("sled_front", sim.sled_x - SledView.FRONT_OFFSET)
+
+
+func _dirt_image() -> Image:
+	return Image.create_from_data(Track.COLUMNS, Track.ROWS, false, Image.FORMAT_RG8, _cells)
+
+
+func _trail_image() -> Image:
+	return Image.create_from_data(1, Track.ROWS, false, Image.FORMAT_RG8, _trail)
 
 
 ## Switches sky, sun and floodlights between the afternoon pull and the evening final.

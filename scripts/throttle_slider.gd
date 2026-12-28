@@ -13,9 +13,29 @@ var value := 0.0:
 		value = new_value
 		queue_redraw()
 var _held := false
+var _finger := -1
 
 
+## Follows its own finger, so other buttons can be held at the same time.
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree():
+		return
+	if event is InputEventScreenTouch:
+		var at := (make_input_local(event) as InputEventScreenTouch).position
+		if event.pressed and _finger < 0 and Rect2(Vector2.ZERO, size).has_point(at):
+			_finger = event.index
+			dragged.emit(_value_at(at.y))
+		elif not event.pressed and event.index == _finger:
+			_finger = -1
+			dragged.emit(-1.0)
+	elif event is InputEventScreenDrag and event.index == _finger:
+		dragged.emit(_value_at((make_input_local(event) as InputEventScreenDrag).position.y))
+
+
+## The mouse. Clicks that Godot makes up from touches are skipped.
 func _gui_input(event: InputEvent) -> void:
+	if event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		_held = event.pressed
 		dragged.emit(_value_at(event.position.y) if _held else -1.0)

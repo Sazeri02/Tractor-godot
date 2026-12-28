@@ -4,9 +4,11 @@ A 3D tractor-pulling game made in Godot 4.8. Drag the sled as far as you can. 30
 
 | Control | What it does |
 |---|---|
-| Hold Space, W or Up | Gas. Let go when the wheels spin, then hold again. |
-| Hold the throttle on screen | Gas at exactly that amount, with a mouse or finger |
-| R or Enter | Start again |
+| Hold Up or W | Gas. Ease off when the wheels spin. |
+| Left and Right, or A and D | Steer. Stay on the dark dirt, where the tires bite. |
+| Hold Space as well | Boost. It heats the engine and lifts the front wheels. |
+| Hold the throttle on screen | Gas at exactly that amount, with a mouse or finger. Touch screens also get steering and boost buttons. |
+| R or Enter | Next pull |
 | T | After a run: rewind to your biggest mistake and race your ghost |
 | C | Change the camera |
 

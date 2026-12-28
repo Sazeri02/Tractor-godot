@@ -1,8 +1,12 @@
 shader_type spatial;
 // The pulling track: chunky red clay. Dark is damp and grippy, pale is dry and slick.
-// data.r = quality (0 dry, 1 damp), data.g = how dug up the wheel tracks are.
+// data.r = quality (0 dry, 1 damp), data.g = how dug up it is. Across the track is x, along is y.
+// trail.r = where across the track the tractor drove, trail.g = whether it has been there.
 
 uniform sampler2D data : filter_linear, repeat_disable;
+uniform sampler2D trail : filter_linear, repeat_disable;
+uniform float data_left = -4.0;
+uniform float data_width = 8.0;
 uniform float data_start = -8.0;
 uniform float data_length = 125.0;
 uniform float sled_front = 0.0;
@@ -58,9 +62,15 @@ void vertex() {
 void fragment() {
 	float along = -world.z;
 	vec2 ground = world.xz;
-	float wobble = (value_noise(ground * 0.7) - 0.5) * 2.4;
-	float quality = texture(data, vec2((along + wobble - data_start) / data_length, 0.5)).r;
-	float dug = texture(data, vec2((along - data_start) / data_length, 0.5)).g;
+	vec2 spot = vec2((world.x - data_left) / data_width, (along - data_start) / data_length);
+	// The edge of the good line is ragged, but only a little, so it can be trusted.
+	vec2 wobble = vec2(value_noise(ground * 1.7) - 0.5, value_noise(ground * 1.7 + 40.0) - 0.5);
+	float quality = texture(data, spot + wobble * vec2(0.6 / data_width, 1.2 / data_length)).r;
+	// Beyond the driving strip the dirt is plain and dry.
+	quality = mix(quality, 0.28, smoothstep(3.6, 4.6, abs(world.x)));
+	float dug = texture(data, spot).g * step(abs(world.x), 4.2);
+	vec4 driven = texture(trail, vec2(0.5, spot.y));
+	float from_middle = world.x - (driven.r * data_width + data_left);
 
 	vec3 pale = vec3(0.76, 0.50, 0.31);
 	vec3 dark = vec3(0.29, 0.12, 0.09);
@@ -74,13 +84,13 @@ void fragment() {
 	float groove = smoothstep(0.55, 0.9, value_noise(vec2(ground.x * 9.0, ground.y * 0.35)));
 	color *= 1.0 - groove * 0.14;
 	// The sled's skid wipes the surface smooth behind it.
-	if (along < sled_front && along > sled_start && abs(world.x) < 0.95) {
+	if (along < sled_front && along > sled_start && abs(from_middle) < 0.95) {
 		color = mix(color, color * 0.8 + vec3(0.02, 0.008, 0.004), 0.7);
 	}
 	// Wheel ruts with tread marks.
-	float across = abs(abs(world.x) - wheel_x);
+	float across = abs(abs(from_middle) - wheel_x);
 	float track = 1.0 - smoothstep(0.2, 0.3, across + (value_noise(ground * 5.0) - 0.5) * 0.1);
-	float passed = step(along, sled_front + 2.3) * step(sled_start, along);
+	float passed = driven.g * step(sled_start, along);
 	float churn = max(smoothstep(0.004, 0.25, dug), passed * 0.55) * track;
 	float bars = 0.78 + 0.42 * step(0.5, fract(along * 2.6 + across * 1.8));
 	color = mix(color, vec3(0.21, 0.085, 0.05) * bars * (1.0 + chunk), churn * 0.9);

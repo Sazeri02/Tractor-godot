@@ -10,10 +10,10 @@ var _snapshots: Array[Dictionary] = []
 
 
 ## Call before each step of the simulation.
-func add(sim: PullSim, throttle: float, launch: bool) -> void:
+func add(sim: PullSim, controls: DriverControls) -> void:
 	if recording.size() % TICKS_PER_SNAPSHOT == 0:
 		_snapshots.append(sim.get_state())
-	recording.add(throttle, launch)
+	recording.add(controls)
 
 
 func count() -> int:
@@ -39,4 +39,4 @@ func index_at_feet(feet: float) -> int:
 ## Steps a simulation that is replaying this attempt. Does nothing once the inputs run out.
 func replay_step(sim: PullSim) -> void:
 	if sim.tick < recording.size():
-		sim.step(recording.throttle_at(sim.tick), recording.launch_at(sim.tick))
+		sim.step(recording.controls_at(sim.tick))

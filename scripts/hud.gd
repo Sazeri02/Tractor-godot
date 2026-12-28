@@ -7,14 +7,21 @@ signal restart_pressed
 signal garage_pressed
 ## 0 to 1 while the on-screen throttle is held, -1 when it is let go.
 signal throttle_dragged(value: float)
+## The on-screen steering buttons, for touch screens: -1 left, 1 right, 0 let go.
+signal steer_held(value: float)
+signal boost_held(held: bool)
 
 const ENDINGS := {
 	PullSim.Ending.FULL_PULL: ["Full pull!", "You dragged it all 300 feet."],
-	PullSim.Ending.SPUN_OUT: ["Spun out", "The wheels spun and dug a hole. Let go of the gas when the grip bar drops, then press again."],
-	PullSim.Ending.BOGGED_DOWN: ["Stopped", "The sled got too heavy. Keep your speed up, and only let go when the wheels spin."],
+	PullSim.Ending.SPUN_OUT: ["Spun out", "The wheels dug a hole. Stay on the dark dirt, and ease off when the grip bar drops."],
+	PullSim.Ending.BOGGED_DOWN: ["Stopped", "The sled won. Arrive with a cool engine, so you can boost through the last ten feet."],
+	PullSim.Ending.BLOWN: ["Engine blown!", "The distance counts. Let go of the boost just before the heat bar is full."],
 }
 ## Wheelspin must stay high this long before the warning shows, so it does not flicker.
 const WARN_AFTER := 0.12
+## Metres from the good line, and nose lift in radians, that are worth a word.
+const OFF_LINE := 1.1
+const WHEELS_UP := 0.08
 
 ## During a retake, RetakePanel shows the result instead.
 var practice := false
@@ -29,6 +36,13 @@ var _percent := HudStyle.label(18)
 var _prompt := HudStyle.label(34)
 var _dial := RpmDial.new()
 var _grip := GripBar.new()
+var _heat := HeatBar.new()
+var _last_ten := LastTenBanner.new()
+## Buttons for thumbs, shown only on touch screens.
+var _thumbs: Array[HoldButton] = []
+var _touch := false
+## The player has found the boost in this session, so stop explaining it.
+var _boosted := false
 var _throttle := ThrottleSlider.new()
 var _result := PanelContainer.new()
 var _result_title := HudStyle.label(44)
@@ -50,6 +64,7 @@ func setup(tuning: Tuning) -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_full_pull = tuning.num("contest", "full_pull_feet")
 	_best_slip = tuning.num("tires", "best_wheelspin")
+	_touch = DisplayServer.is_touchscreen_available()
 	_build()
 
 
@@ -79,6 +94,12 @@ func show_sim(sim: PullSim, delta: float) -> void:
 	_dial.visible = running
 	_grip.visible = running
 	_throttle.visible = running
+	_heat.visible = running
+	for thumb in _thumbs:
+		thumb.visible = running
+	_heat.value = sim.heat
+	_heat.overheated = sim.overheated
+	_last_ten.show_moment(pulling and sim.last_ten and not waiting, sim.tension, delta / Engine.time_scale)
 	_dial.rpm = sim.engine_rpm()
 	_grip.value = sim.grip_left() if pulling else 1.0
 	_throttle.value = sim.throttle
@@ -106,24 +127,48 @@ func _set_paused(paused: bool) -> void:
 	show_paused(paused)
 
 
+## One thing to do at a time, the most urgent first.
 func _show_prompt(sim: PullSim) -> void:
 	var words := ""
-	var color := HudStyle.INK
-	if waiting:
-		words = "Hold SPACE or the throttle"
-		color = HudStyle.ACCENT
-	elif sim.phase == PullSim.Phase.READY:
-		words = "Hold SPACE or the throttle"
-		color = HudStyle.ACCENT
+	var color := HudStyle.ACCENT
+	var gas_words := "Hold the throttle" if _touch else "Hold UP or W for gas"
+	var boost_words := "BOOST" if _touch else "SPACE"
+	var bad := HudStyle.BAD.lightened(0.25)
+	if waiting or sim.phase == PullSim.Phase.READY:
+		words = gas_words
 	elif sim.phase == PullSim.Phase.PULLING:
-		if _spinning_for > WARN_AFTER:
-			words = "Wheels spinning! Let go"
-			color = HudStyle.BAD.lightened(0.25)
+		_boosted = _boosted or sim.boosting
+		var off_line := sim.track.line_at(sim.tractor_x + sim.tractor_v * 0.2) - sim.lane
+		if sim.blown:
+			words = "ENGINE BLOWN!"
+			color = bad
+		elif sim.last_ten:
+			if sim.heat > HeatBar.HOT:
+				words = "It's going to blow!"
+				color = bad
+			elif sim.overheated:
+				words = "Too hot to boost! Hang on"
+				color = bad
+			elif not sim.boosting:
+				words = "%s for a few more feet, or play it safe" % boost_words
+		elif sim.overheated:
+			words = "Overheated! Half power until it cools"
+			color = bad
+		elif sim.boosting and sim.heat > HeatBar.HOT:
+			words = "Too hot! Let go of %s" % boost_words
+			color = bad
+		elif _spinning_for > WARN_AFTER:
+			words = "Wheels spinning! Ease off the gas"
+			color = bad
 		elif sim.throttle < 0.35 and sim.slip < _best_slip:
 			words = "Hold the gas!"
-			color = HudStyle.ACCENT
-		elif sim.sled_x < 6.0:
-			words = "Keep holding"
+		elif sim.pitch > WHEELS_UP and absf(off_line) > OFF_LINE:
+			words = "Front wheels up: no steering!"
+			color = HudStyle.INK
+		elif absf(off_line) > OFF_LINE:
+			words = "Steer to the dark dirt  >>" if off_line > 0.0 else "<<  Steer to the dark dirt"
+		elif not _boosted and sim.sled_x > 4.0:
+			words = "Hold %s to boost" % boost_words
 	_prompt.text = words
 	_prompt.add_theme_color_override("font_color", color)
 
@@ -133,6 +178,7 @@ func _build() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
+	root.add_child(_last_ten)
 
 	# Event sign, top left.
 	var sign_box := _sign(root, Vector2(14, 12))
@@ -211,6 +257,15 @@ func _build() -> void:
 	_grip.offset_top = -78
 	_grip.offset_bottom = -12
 
+	root.add_child(_heat)
+	_heat.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	_heat.offset_left = 196
+	_heat.offset_right = 396
+	_heat.offset_top = -152
+	_heat.offset_bottom = -86
+	if _touch:
+		_build_thumbs(root)
+
 	var bottom := _stack(root, Control.PRESET_CENTER_BOTTOM, 520)
 	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	bottom.offset_left += 60
@@ -286,6 +341,30 @@ func _build() -> void:
 		_set_paused(false)
 		garage_pressed.emit())
 	_garage.hide()
+
+
+func _build_thumbs(root: Control) -> void:
+	var left := HoldButton.new("<")
+	var right := HoldButton.new(">")
+	var boost := HoldButton.new("BOOST", HudStyle.ACCENT)
+	left.held.connect(func(down: bool) -> void: steer_held.emit(-1.0 if down else 0.0))
+	right.held.connect(func(down: bool) -> void: steer_held.emit(1.0 if down else 0.0))
+	boost.held.connect(func(down: bool) -> void: boost_held.emit(down))
+	for i in 2:
+		var turn: HoldButton = [left, right][i]
+		root.add_child(turn)
+		turn.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+		turn.offset_left = 14 + i * 142
+		turn.offset_right = turn.offset_left + 130
+		turn.offset_top = -330
+		turn.offset_bottom = -200
+	root.add_child(boost)
+	boost.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	boost.offset_left = -290
+	boost.offset_right = -146
+	boost.offset_top = -160
+	boost.offset_bottom = -14
+	_thumbs = [left, right, boost]
 
 
 func _sign(root: Control, at: Vector2) -> PanelContainer:

@@ -3,6 +3,7 @@ extends SceneTree
 ## Run: godot --headless --path . -s tests/test_sim.gd
 
 const Bots := preload("res://tests/bots.gd")
+const Main := preload("res://scripts/main.gd")
 
 var _failures := 0
 
@@ -13,6 +14,9 @@ func _init() -> void:
 	_retake_works()
 	_setup_matters()
 	_driving_matters()
+	_steering_works()
+	_last_ten_feet_matter()
+	_upgrades_matter()
 	print("All checks passed." if _failures == 0 else "%d checks FAILED." % _failures)
 	quit(1 if _failures > 0 else 0)
 
@@ -24,36 +28,35 @@ func _check(ok: bool, what: String) -> void:
 
 
 ## A made-up but busy way to drive.
-func _lever(tick: int) -> float:
-	return RunRecording.quantize(0.65 + 0.35 * sin(tick * 0.013))
+func _busy(tick: int) -> DriverControls:
+	return DriverControls.make(0.75 + 0.25 * sin(tick * 0.013), 0.7 * sin(tick * 0.02), tick % 500 < 120, tick > 60)
 
 
 func _replay_matches() -> void:
 	var live := PullSim.new(Tuning.new())
 	var recording := RunRecording.new()
 	while live.phase != PullSim.Phase.DONE:
-		var throttle := _lever(live.tick)
-		var launch := live.tick > 100
-		recording.add(throttle, launch)
-		live.step(throttle, launch)
+		var controls := _busy(live.tick)
+		recording.add(controls)
+		live.step(controls)
 	var replay := PullSim.new(Tuning.new())
 	for tick in recording.size():
-		replay.step(recording.throttle_at(tick), recording.launch_at(tick))
-	_check(live.sled_x > 5.0, "the test driver got moving (%.1f ft)" % live.distance_feet())
+		replay.step(recording.controls_at(tick))
+	_check(live.distance_feet() > 50.0, "the test driver got moving (%.1f ft)" % live.distance_feet())
 	_check(replay.get_state() == live.get_state(), "replaying the recorded inputs gives exactly the same run")
 
 
 func _rewind_matches() -> void:
 	var sim := PullSim.new(Tuning.new())
-	for i in 1200:
-		sim.step(_lever(sim.tick), sim.tick > 100)
+	for i in 900:
+		sim.step(_busy(sim.tick))
 	var saved := sim.get_state()
 	for i in 600:
-		sim.step(_lever(sim.tick), true)
+		sim.step(_busy(sim.tick))
 	var first := sim.get_state()
 	sim.set_state(saved)
 	for i in 600:
-		sim.step(_lever(sim.tick), true)
+		sim.step(_busy(sim.tick))
 	_check(sim.get_state() == first, "going back to a saved moment and driving the same way gives the same result")
 
 
@@ -63,9 +66,9 @@ func _retake_works() -> void:
 	var sim := PullSim.new(tuning)
 	var history := RunHistory.new()
 	while sim.phase != PullSim.Phase.DONE:
-		var throttle := RunRecording.quantize(minf(sim.tick / 72.0, 1.0))
-		history.add(sim, throttle, throttle > 0.0)
-		sim.step(throttle, throttle > 0.0)
+		var controls := DriverControls.make(1.0)
+		history.add(sim, controls)
+		sim.step(controls)
 	var ghost := PullSim.new(tuning)
 	ghost.set_state(history.snapshot(history.count() / 2))
 	while ghost.phase != PullSim.Phase.DONE:
@@ -80,28 +83,116 @@ func _retake_works() -> void:
 
 
 func _setup_matters() -> void:
+	_check(_ticks_nose_up(400.0) < _ticks_nose_up(0.0), "front ballast keeps the front wheels down")
 	var feet := {}
-	for setup: Array in [[200.0, 12.0], [400.0, 12.0], [200.0, 24.0]]:
-		var tuning := Tuning.new()
-		tuning.override("setup", "front_ballast_lb", setup[0])
-		tuning.override("setup", "tire_pressure_psi", setup[1])
-		feet[setup] = Bots.drive("good", tuning).distance_feet()
+	for psi: float in [6.0, 12.0, 24.0]:
+		var tuning := _long_track()
+		tuning.override("setup", "tire_pressure_psi", psi)
+		feet[psi] = snappedf(Bots.drive("floor", tuning).distance_feet(), 0.1)
 	print("      ", feet)
-	_check(feet[[400.0, 12.0]] < feet[[200.0, 12.0]] - 5.0, "too much front ballast costs distance")
-	_check(feet[[200.0, 24.0]] < feet[[200.0, 12.0]] - 5.0, "tires that are too hard cost distance")
+	_check(feet[6.0] < feet[12.0] and feet[24.0] < feet[12.0], "tires that are too soft or too hard cost distance")
+
+
+func _ticks_nose_up(ballast: float) -> int:
+	var tuning := Tuning.new()
+	tuning.override("setup", "front_ballast_lb", ballast)
+	var perfect := PerfectDriver.new(tuning)
+	var sim := PullSim.new(tuning)
+	var ticks := 0
+	while sim.phase != PullSim.Phase.DONE:
+		sim.step(perfect.next_controls(sim))
+		if sim.pitch > 0.06:
+			ticks += 1
+	return ticks
 
 
 func _driving_matters() -> void:
-	var tuning := Tuning.new()
+	# The average over the three tracks of the fair.
 	var feet := {}
-	for bot: String in ["floor", "learner", "good", "expert"]:
-		feet[bot] = Bots.drive(bot, tuning).distance_feet()
+	for bot: String in Bots.BOTS:
+		var total := 0.0
+		for track_seed in Main.TRACK_SEEDS:
+			var tuning := Tuning.new()
+			tuning.override("dirt", "track_seed", track_seed)
+			total += Bots.drive(bot, tuning).distance_feet()
+		feet[bot] = snappedf(total / Main.TRACK_SEEDS.size(), 0.1)
 	print("      ", feet)
-	_check(feet["floor"] > 100.0, "just holding the gas still gives a real run")
-	_check(feet["floor"] < feet["learner"] - 40.0, "letting go when the wheels spin goes much further")
-	_check(feet["good"] > feet["learner"], "quicker reactions go further still")
+	_check(feet["floor"] > 140.0, "just holding the gas still gives a real run")
+	_check(feet["steers"] > feet["floor"] + 20.0, "steering to the dark dirt goes further")
+	_check(feet["decent"] > feet["steers"] + 20.0, "boosting goes further still")
+	_check(feet["good"] > feet["decent"] + 15.0, "quicker reactions pay")
+	_check(feet["masher"] < feet["floor"], "holding the boost all the way does not pay")
 	_check(feet["expert"] > 290.0, "a full pull is within reach")
-	var start := PullSim.new(tuning)
+	var start := PullSim.new(Tuning.new())
 	for i in 4 * PullSim.TICKS_PER_SECOND:
-		start.step(minf(i / 72.0, 1.0), true)
-	_check(start.distance_feet() > 15.0, "the tractor gets going within four seconds (%.0f ft)" % start.distance_feet())
+		start.step(DriverControls.make(1.0))
+	_check(start.distance_feet() > 20.0, "the tractor gets going within four seconds (%.0f ft)" % start.distance_feet())
+
+
+func _steering_works() -> void:
+	var sim := PullSim.new(Tuning.new())
+	while sim.tractor_v < 4.0:
+		sim.step(DriverControls.make(1.0))
+	var rolling := sim.get_state()
+	for i in PullSim.TICKS_PER_SECOND:
+		sim.step(DriverControls.make(1.0, 1.0))
+	var grounded := sim.lane
+	sim.set_state(rolling)
+	for i in PullSim.TICKS_PER_SECOND:
+		sim.pitch = 0.2
+		sim.step(DriverControls.make(1.0, 1.0))
+	_check(grounded > 0.5, "holding right moves the tractor right (%.1f m in a second)" % grounded)
+	_check(sim.lane < grounded * 0.4, "it can hardly steer with the front wheels in the air (%.1f m)" % sim.lane)
+
+
+## The same good run up to the last ten feet, finished in three ways.
+func _last_ten_feet_matter() -> void:
+	var tuning := Tuning.new()
+	tuning.override("contest", "full_pull_feet", 400.0)
+	var perfect := PerfectDriver.new(tuning)
+	var sim := PullSim.new(tuning)
+	while not sim.last_ten and sim.phase != PullSim.Phase.DONE:
+		sim.step(perfect.next_controls(sim))
+	var moment := sim.get_state()
+	var feet := {}
+	var endings := {}
+	for way: String in ["safe", "brave", "reckless"]:
+		sim.set_state(moment)
+		sim.heat = 0.4
+		while sim.phase != PullSim.Phase.DONE:
+			var boost: bool = {"safe": false, "brave": sim.heat < 0.93, "reckless": true}[way]
+			var gas := 1.0 if way == "reckless" else perfect.next_throttle(sim)
+			sim.step(DriverControls.make(gas, perfect.next_steer(sim), boost))
+		feet[way] = snappedf(sim.distance_feet(), 0.1)
+		endings[way] = sim.ending
+	print("      from %.1f ft: " % (moment["sled_x"] * PullSim.FEET), feet)
+	_check(moment["last_ten"], "a good run reaches its last ten feet before it ends")
+	_check(feet["brave"] > feet["safe"] + 2.0, "boosting through the last ten feet gains distance")
+	_check(endings["reckless"] == PullSim.Ending.BLOWN, "boosting too long there blows the engine")
+	_check(endings["brave"] != PullSim.Ending.BLOWN, "letting go in time does not")
+
+
+func _upgrades_matter() -> void:
+	var stock := _three_tracks("", 1.0)
+	for upgrade: String in ["engine_power", "tire_grip", "cooling"]:
+		var feet := _three_tracks(upgrade, 1.15)
+		_check(feet > stock, "%s helps (%.0f ft to %.0f ft)" % [upgrade, stock, feet])
+
+
+## How far a good driver gets on average with one upgrade.
+func _three_tracks(upgrade: String, amount: float) -> float:
+	var total := 0.0
+	for track_seed in Main.TRACK_SEEDS:
+		var tuning := _long_track()
+		tuning.override("dirt", "track_seed", track_seed)
+		if upgrade != "":
+			tuning.override("upgrades", upgrade, amount)
+		total += Bots.drive("good", tuning).distance_feet()
+	return total / Main.TRACK_SEEDS.size()
+
+
+## Longer than a full pull, so that good runs do not all end at the line.
+func _long_track() -> Tuning:
+	var tuning := Tuning.new()
+	tuning.override("contest", "full_pull_feet", 380.0)
+	return tuning

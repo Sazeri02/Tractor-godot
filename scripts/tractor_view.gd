@@ -29,7 +29,6 @@ var _smoke: CPUParticles3D
 var _numbers: Array[Label3D] = []
 var _dust: CPUParticles3D
 var _clock := 0.0
-var _numbers: Array[Label3D] = []
 
 
 func _ready() -> void:
@@ -92,8 +91,9 @@ func set_ghost() -> void:
 
 
 func show_sim(sim: PullSim) -> void:
-	position.z = -sim.tractor_x
-	position.y = -SINK * sim.track.dug_at(sim.tractor_x)
+	var dug := sim.track.dug_at(sim.tractor_x, sim.lane - WHEEL_X) + sim.track.dug_at(sim.tractor_x, sim.lane + WHEEL_X)
+	position = Vector3(sim.lane, -SINK * dug / 2.0, -sim.tractor_x)
+	rotation.y = -sim.yaw
 	_body.rotation.x = maxf(sim.pitch, -0.03)
 	# The engine shakes the whole machine, most when it is labouring.
 	_clock += 1.0 / 60.0
@@ -103,7 +103,7 @@ func show_sim(sim: PullSim) -> void:
 	for wheel in _rear_wheels:
 		wheel.rotation.x = -sim.wheel_angle
 	for wheel in _front_wheels:
-		wheel.rotation.x = -sim.tractor_x / FRONT_RADIUS
+		wheel.rotation = Vector3(-sim.tractor_x / FRONT_RADIUS, -sim.steer * 0.5, 0)
 
 	var slip_speed := sim.wheel_speed * REAR_RADIUS - sim.tractor_v
 	var spraying := slip_speed > 0.5 and sim.phase == PullSim.Phase.PULLING

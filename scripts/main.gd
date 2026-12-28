@@ -19,12 +19,11 @@ signal garage_requested
 ## After a run ends, a fresh press of the gas starts the next one, but not before this.
 const RESTART_PAUSE := 0.8
 const REWIND_SECONDS := 1.3
-## The ghost drives in its own lane, so the two tractors never overlap.
-const GHOST_LANE := -5.0
-## From the front corner the ghost shows beside the tractor. From the side it hides behind it.
-const RETAKE_VIEW := 1
-## The evening final is seen from over the sled.
-const FINAL_VIEW := 2
+## Every pull of the fair has its own winding line of good dirt.
+const TRACK_SEEDS: Array[int] = [8, 31, 35]
+## Time runs this fast in the last ten feet, so there is time to choose.
+const SLOW_MOTION := 0.45
+const SLOW_DOWN_SECONDS := 0.25
 const SEARCH_MICROSECONDS := 7000
 
 ## Holds the setup chosen in the garage.
@@ -51,7 +50,8 @@ var _rewind_from := 0.0
 var _rewind_clock := 0.0
 var _panel := RetakePanel.new()
 var _sound := Sound.new()
-var _view_before := 0
+## Part of a tick left over while time runs slowly.
+var _tick_part := 0.0
 
 @onready var _tractor: TractorView = $Tractor
 @onready var _sled: SledView = $Sled
@@ -71,12 +71,13 @@ func _ready() -> void:
 	_tractor.set_number(tractor_number)
 	_ghost.number = tractor_number
 	_ghost.ghost = true
-	_ghost.position.x = GHOST_LANE
 	add_child(_ghost)
 	_hud.setup(tuning)
 	_hud.restart_pressed.connect(restart)
 	_hud.garage_pressed.connect(func() -> void: garage_requested.emit())
 	_hud.throttle_dragged.connect(_driver.hold_slider)
+	_hud.steer_held.connect(_driver.hold_steer)
+	_hud.boost_held.connect(_driver.hold_boost)
 	add_child(_panel)
 	_panel.retake_pressed.connect(_on_retake_pressed)
 	_panel.new_pull_pressed.connect(restart)
@@ -99,13 +100,8 @@ func start_pull(pull: int, pulls: int) -> void:
 	_hud.set_next_words(next_words)
 	_panel.set_next_words(next_words)
 	_track.set_dusk(final)
-	if _mode != Mode.PULL:
-		_camera.view = _view_before
-	if final:
-		_camera.view = FINAL_VIEW
-	elif pull == 1:
-		_camera.view = 0
 	_mode = Mode.PULL
+	tuning.override("dirt", "track_seed", TRACK_SEEDS[(pull - 1) % TRACK_SEEDS.size()])
 	_sim = PullSim.new(tuning)
 	_history = RunHistory.new()
 	_finder = null
@@ -140,7 +136,17 @@ func _pause(paused: bool) -> void:
 	_hud.show_paused(paused)
 
 
-func _physics_process(delta: float) -> void:
+func _exit_tree() -> void:
+	Engine.time_scale = 1.0
+
+
+func _physics_process(_delta: float) -> void:
+	# Godot keeps the same number of ticks per second in slow motion, so skip some here.
+	_tick_part += Engine.time_scale
+	if _tick_part < 1.0:
+		return
+	_tick_part -= 1.0
+	var delta := 1.0 / PullSim.TICKS_PER_SECOND
 	# While choosing a starting point, a press that misses the slider must not start the run.
 	_driver.screen_is_gas = _mode in [Mode.PULL, Mode.RETAKE]
 	match _mode:
@@ -160,15 +166,13 @@ func _drive(delta: float) -> void:
 		_ghost_history.replay_step(_ghost_sim)
 	if _sim.phase == PullSim.Phase.DONE:
 		# Let the tractor roll to a stop. This is only for show, so it is not recorded.
-		_sim.step(0.0, false)
+		_sim.step(DriverControls.new())
 		_wait_for_next_run(delta)
 		return
-	var throttle := RunRecording.quantize(_driver.throttle)
-	# The first press of the gas starts the pull. The clutch looks after itself.
-	var launch := throttle > 0.0
+	var controls := _driver.controls()
 	if _mode == Mode.PULL:
-		_history.add(_sim, throttle, launch)
-	_sim.step(throttle, launch)
+		_history.add(_sim, controls)
+	_sim.step(controls)
 	if _sim.phase == PullSim.Phase.DONE:
 		_finish_run()
 
@@ -198,7 +202,17 @@ func _wait_for_next_run(delta: float) -> void:
 			_gas_let_go = false
 
 
+## Slows time down for the last ten feet and speeds it up again afterwards.
+func _pace_time(delta: float) -> void:
+	var driving := _sim.phase == PullSim.Phase.PULLING and _mode in [Mode.PULL, Mode.RETAKE]
+	var wanted := SLOW_MOTION if driving and _sim.last_ten else 1.0
+	# delta is already slowed down, so turn it back into real seconds.
+	var real := delta / Engine.time_scale
+	Engine.time_scale = move_toward(Engine.time_scale, wanted, (1.0 - SLOW_MOTION) * real / SLOW_DOWN_SECONDS)
+
+
 func _process(delta: float) -> void:
+	_pace_time(delta)
 	if _finder and not _finder.done:
 		_finder.work(SEARCH_MICROSECONDS)
 		if _finder.done:
@@ -238,8 +252,6 @@ func _on_retake_pressed() -> void:
 		_ghost_history = _history
 		_ghost_feet = _sim.distance_feet()
 		_start_index = _finder.snapshot_index
-		_view_before = _camera.view
-		_camera.view = RETAKE_VIEW
 	_mode = Mode.REWIND
 	_hud.practice = true
 	_ghost.hide()
