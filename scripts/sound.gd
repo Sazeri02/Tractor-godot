@@ -19,6 +19,9 @@ var _last_chain := 0.0
 var _last_phase := PullSim.Phase.READY
 var _last_feet := 0.0
 var _next_rattle := 0.0
+var _next_beat := 0.0
+var _was_last_ten := false
+var _last_hit := 0.0
 
 
 func _ready() -> void:
@@ -26,7 +29,7 @@ func _ready() -> void:
 	if saved.load(SETTINGS) == OK:
 		muted = saved.get_value("sound", "muted", false)
 	AudioServer.set_bus_mute(0, muted)
-	for name: String in ["engine_idle", "engine_load", "boost", "spin", "sled", "crowd"]:
+	for name: String in ["engine_idle", "engine_load", "boost", "spin", "sled", "crowd", "stamp"]:
 		var player := AudioStreamPlayer.new()
 		var stream := (load(FOLDER + name + ".wav") as AudioStreamWAV).duplicate() as AudioStreamWAV
 		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
@@ -68,15 +71,20 @@ func show_sim(sim: PullSim, delta: float) -> void:
 		_last_phase = sim.phase
 		_last_feet = sim.distance_feet()
 		return
+	# Sound runs on the clock on the wall, even when the game is in slow motion.
+	delta /= maxf(Engine.time_scale, 0.05)
 	_clock += delta
 	var pulling := sim.phase == PullSim.Phase.PULLING
 	var rpm := sim.engine_rpm()
 	var feet := sim.distance_feet()
 	var near := clampf(feet / 300.0, 0.0, 1.0)
+	var last_ten: bool = pulling and Feel.flag(sim, "last_ten")
+	var tension := Feel.number(sim, "tension") if last_ten else 0.0
 
 	# Load: how hard the engine is working. It takes over from the idle as it rises.
 	var lugging := clampf((1700.0 - rpm) / 900.0, 0.0, 1.0) * sim.throttle
-	var load_amount := clampf(sim.throttle * (0.55 + 0.45 * near) + lugging * 0.6, 0.0, 1.0)
+	var load_amount := Feel.number(sim, "engine_load",
+			clampf(sim.throttle * (0.55 + 0.45 * near) + lugging * 0.6, 0.0, 1.0))
 	# A struggling engine shudders.
 	var shudder := 1.0 + lugging * 0.05 * sin(_clock * 43.0)
 	var pitch := clampf(rpm / ENGINE_RPM, 0.35, 2.2) * shudder
@@ -84,21 +92,30 @@ func show_sim(sim: PullSim, delta: float) -> void:
 	_loop("engine_load", 0.75 * load_amount, pitch, delta)
 
 	var spin := clampf((sim.slip - 0.2) * 2.2, 0.0, 1.0) if pulling else 0.0
-	_loop("spin", spin * 0.8, 0.8 + clampf(sim.wheel_speed / 12.0, 0.0, 0.7), delta)
-	var drag := clampf(sim.sled_v / 3.0, 0.0, 1.0) if sim.sled_v > 0.05 else 0.0
+	_loop("spin", spin * 0.8, 0.8 + clampf(sim.wheel_speed / 20.0, 0.0, 0.7), delta)
+	var drag := clampf(sim.sled_v / 5.0, 0.0, 1.0) if sim.sled_v > 0.05 else 0.0
 	_loop("sled", drag * (0.45 + 0.55 * near), 0.7 + drag * 0.5, delta)
-	var boost: Variant = sim.get("boost_active")
-	_loop("boost", 0.5 if boost == true else 0.0, pitch, delta)
-	# The crowd gets louder and quicker to shout the further the sled goes.
+	_loop("boost", 0.5 if Feel.flag(sim, "boosting") else 0.0, pitch, delta)
+	# The crowd builds with the distance, then comes to its feet in the last ten.
 	var excitement := near * near if pulling else 0.0
-	_loop("crowd", 0.16 + excitement * 0.85, 1.0 + excitement * 0.22, delta * 0.4)
+	if last_ten:
+		excitement = 0.8 + 0.2 * tension
+	_loop("crowd", 0.16 + excitement * 0.84, 1.0 + excitement * 0.22, delta * (1.0 if last_ten else 0.4))
+	_loop("stamp", 0.35 + 0.55 * tension if last_ten else 0.0, 1.0 + tension * 0.35, delta)
+
+	if last_ten and not _was_last_ten:
+		play("riser", 0.8)
+		_next_beat = 0.0
+	elif _was_last_ten and pulling and not last_ten:
+		play("cheer", 0.9, 1.1)
+	_was_last_ten = last_ten
+	_next_beat -= delta
+	if last_ten and _next_beat <= 0.0:
+		play("heart", 0.7 + 0.3 * tension, 1.0 + tension * 0.15)
+		_next_beat = lerpf(0.85, 0.4, tension)
 
 	_chain(sim, pulling, delta)
-	# The nose coming back down.
-	if _last_pitch > 0.07 and sim.pitch <= 0.015:
-		play("thud", clampf(_last_pitch * 4.0, 0.3, 1.0), randf_range(0.9, 1.1))
-		_last_pitch = 0.0
-	_last_pitch = maxf(_last_pitch, sim.pitch) if sim.pitch > 0.015 else 0.0
+	_impacts(sim)
 
 	if sim.phase != _last_phase:
 		if sim.phase == PullSim.Phase.PULLING:
@@ -107,6 +124,9 @@ func show_sim(sim: PullSim, delta: float) -> void:
 			if sim.ending == PullSim.Ending.FULL_PULL:
 				play("cheer", 1.0)
 				play("horn", 0.8, 1.12)
+			elif Feel.blown(sim):
+				play("thud", 1.0, 0.6)
+				play("groan", 0.9)
 			elif feet > 220.0:
 				play("cheer", 0.6, 0.94)
 			else:
@@ -117,6 +137,19 @@ func show_sim(sim: PullSim, delta: float) -> void:
 		if pulling and _last_feet < mark and feet >= mark:
 			play("cheer", 0.2 + 0.6 * mark / 300.0, randf_range(0.95, 1.12))
 	_last_feet = feet
+
+
+## The wheelie bars or the front wheels slamming down.
+func _impacts(sim: PullSim) -> void:
+	var hit := maxf(Feel.number(sim, "bar_hit"), Feel.number(sim, "nose_hit"))
+	if hit > _last_hit + 0.15:
+		play("thud", clampf(hit, 0.3, 1.0), randf_range(0.9, 1.1))
+	_last_hit = hit
+	if _last_pitch > 0.07 and sim.pitch <= 0.015:
+		if hit <= 0.0:
+			play("thud", clampf(_last_pitch * 4.0, 0.3, 1.0), randf_range(0.9, 1.1))
+		_last_pitch = 0.0
+	_last_pitch = maxf(_last_pitch, sim.pitch) if sim.pitch > 0.015 else 0.0
 
 
 ## Links snapping tight, and rattling while the sled is on the move.
