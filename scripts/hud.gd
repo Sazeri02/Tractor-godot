@@ -245,6 +245,14 @@ func _build() -> void:
 	pause_button.offset_bottom = 76
 	pause_button.pressed.connect(func() -> void: _set_paused(true))
 
+	var speaker := SpeakerButton.new()
+	root.add_child(speaker)
+	speaker.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	speaker.offset_left = -148
+	speaker.offset_right = -86
+	speaker.offset_top = 14
+	speaker.offset_bottom = 76
+
 	_pause.mouse_filter = Control.MOUSE_FILTER_STOP
 	_pause.gui_input.connect(func(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed:
@@ -316,3 +324,28 @@ class PauseButton:
 		draw_circle(size / 2.0, size.x / 2.0, HudStyle.DARK, true, -1.0, true)
 		for x: float in [-11.0, 4.0]:
 			draw_rect(Rect2(size.x / 2.0 + x, size.y / 2.0 - 13.0, 7.0, 26.0), HudStyle.INK)
+
+
+## Mutes and unmutes. Crossed out while the sound is off.
+class SpeakerButton:
+	extends BaseButton
+
+	func _init() -> void:
+		focus_mode = Control.FOCUS_NONE
+		pressed.connect(func() -> void: Sound.set_muted(not Sound.muted))
+
+	func _process(_delta: float) -> void:
+		queue_redraw()
+
+	func _draw() -> void:
+		var middle := size / 2.0
+		draw_circle(middle, size.x / 2.0, HudStyle.DARK, true, -1.0, true)
+		draw_colored_polygon(PackedVector2Array([middle + Vector2(-16, -7), middle + Vector2(-8, -7),
+				middle + Vector2(2, -15), middle + Vector2(2, 15), middle + Vector2(-8, 7),
+				middle + Vector2(-16, 7)]), HudStyle.INK)
+		if Sound.muted:
+			draw_line(middle + Vector2(7, -8), middle + Vector2(19, 8), HudStyle.BAD, 4.0, true)
+			draw_line(middle + Vector2(19, -8), middle + Vector2(7, 8), HudStyle.BAD, 4.0, true)
+		else:
+			for radius: float in [8.0, 15.0]:
+				draw_arc(middle + Vector2(3, 0), radius, -0.8, 0.8, 10, HudStyle.INK, 3.0, true)

@@ -50,6 +50,7 @@ var _start_index := 0
 var _rewind_from := 0.0
 var _rewind_clock := 0.0
 var _panel := RetakePanel.new()
+var _sound := Sound.new()
 var _view_before := 0
 
 @onready var _tractor: TractorView = $Tractor
@@ -61,6 +62,7 @@ var _view_before := 0
 
 func _ready() -> void:
 	Engine.physics_ticks_per_second = PullSim.TICKS_PER_SECOND
+	add_child(_sound)
 	_driver.setup(tuning)
 	add_child(_driver)
 	_driver.restart_pressed.connect(restart)
@@ -271,6 +273,7 @@ func _show(delta: float) -> void:
 	_sled.show_sim(_sim)
 	_track.show_sim(_sim)
 	_camera.show_sim(_sim, delta)
+	_sound.show_sim(_sim, delta)
 	_hud.waiting = _mode in [Mode.REWIND, Mode.READY]
 	_hud.show_sim(_sim, delta)
 	if _mode == Mode.RETAKE:

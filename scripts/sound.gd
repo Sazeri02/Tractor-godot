@@ -1,0 +1,145 @@
+class_name Sound
+extends Node
+## Everything you hear. It only reads the PullSim it is shown, like the views do.
+## M, or the speaker button, mutes; the choice is remembered.
+
+const FOLDER := "res://assets/audio/"
+const SETTINGS := "user://sound.cfg"
+## The engine loops were made at this speed.
+const ENGINE_RPM := 1500.0
+
+static var muted := false
+
+var _loops := {}
+var _shots: Array[AudioStreamPlayer] = []
+var _next_shot := 0
+var _clock := 0.0
+var _last_pitch := 0.0
+var _last_chain := 0.0
+var _last_phase := PullSim.Phase.READY
+var _last_feet := 0.0
+var _next_rattle := 0.0
+
+
+func _ready() -> void:
+	var saved := ConfigFile.new()
+	if saved.load(SETTINGS) == OK:
+		muted = saved.get_value("sound", "muted", false)
+	AudioServer.set_bus_mute(0, muted)
+	for name: String in ["engine_idle", "engine_load", "boost", "spin", "sled", "crowd"]:
+		var player := AudioStreamPlayer.new()
+		var stream := (load(FOLDER + name + ".wav") as AudioStreamWAV).duplicate() as AudioStreamWAV
+		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		stream.loop_end = roundi(stream.get_length() * stream.mix_rate)
+		player.stream = stream
+		player.volume_db = -80.0
+		add_child(player)
+		_loops[name] = player
+	for i in 8:
+		var player := AudioStreamPlayer.new()
+		add_child(player)
+		_shots.append(player)
+
+
+static func set_muted(value: bool) -> void:
+	muted = value
+	AudioServer.set_bus_mute(0, muted)
+	var saved := ConfigFile.new()
+	saved.set_value("sound", "muted", muted)
+	saved.save(SETTINGS)
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event.is_pressed() and not event.is_echo() and (event as InputEventKey).physical_keycode == KEY_M:
+		set_muted(not muted)
+
+
+func play(name: String, volume := 1.0, pitch := 1.0) -> void:
+	var player := _shots[_next_shot]
+	_next_shot = (_next_shot + 1) % _shots.size()
+	player.stream = load(FOLDER + name + ".wav")
+	player.volume_db = linear_to_db(volume)
+	player.pitch_scale = pitch
+	player.play()
+
+
+func show_sim(sim: PullSim, delta: float) -> void:
+	if delta <= 0.0:
+		_last_phase = sim.phase
+		_last_feet = sim.distance_feet()
+		return
+	_clock += delta
+	var pulling := sim.phase == PullSim.Phase.PULLING
+	var rpm := sim.engine_rpm()
+	var feet := sim.distance_feet()
+	var near := clampf(feet / 300.0, 0.0, 1.0)
+
+	# Load: how hard the engine is working. It takes over from the idle as it rises.
+	var lugging := clampf((1700.0 - rpm) / 900.0, 0.0, 1.0) * sim.throttle
+	var load_amount := clampf(sim.throttle * (0.55 + 0.45 * near) + lugging * 0.6, 0.0, 1.0)
+	# A struggling engine shudders.
+	var shudder := 1.0 + lugging * 0.05 * sin(_clock * 43.0)
+	var pitch := clampf(rpm / ENGINE_RPM, 0.35, 2.2) * shudder
+	_loop("engine_idle", 0.55 * (1.0 - load_amount * 0.75), pitch, delta)
+	_loop("engine_load", 0.75 * load_amount, pitch, delta)
+
+	var spin := clampf((sim.slip - 0.2) * 2.2, 0.0, 1.0) if pulling else 0.0
+	_loop("spin", spin * 0.8, 0.8 + clampf(sim.wheel_speed / 12.0, 0.0, 0.7), delta)
+	var drag := clampf(sim.sled_v / 3.0, 0.0, 1.0) if sim.sled_v > 0.05 else 0.0
+	_loop("sled", drag * (0.45 + 0.55 * near), 0.7 + drag * 0.5, delta)
+	var boost: Variant = sim.get("boost_active")
+	_loop("boost", 0.5 if boost == true else 0.0, pitch, delta)
+	# The crowd gets louder and quicker to shout the further the sled goes.
+	var excitement := near * near if pulling else 0.0
+	_loop("crowd", 0.16 + excitement * 0.85, 1.0 + excitement * 0.22, delta * 0.4)
+
+	_chain(sim, pulling, delta)
+	# The nose coming back down.
+	if _last_pitch > 0.07 and sim.pitch <= 0.015:
+		play("thud", clampf(_last_pitch * 4.0, 0.3, 1.0), randf_range(0.9, 1.1))
+		_last_pitch = 0.0
+	_last_pitch = maxf(_last_pitch, sim.pitch) if sim.pitch > 0.015 else 0.0
+
+	if sim.phase != _last_phase:
+		if sim.phase == PullSim.Phase.PULLING:
+			play("horn", 0.6)
+		elif sim.phase == PullSim.Phase.DONE:
+			if sim.ending == PullSim.Ending.FULL_PULL:
+				play("cheer", 1.0)
+				play("horn", 0.8, 1.12)
+			elif feet > 220.0:
+				play("cheer", 0.6, 0.94)
+			else:
+				play("groan", 0.7)
+		_last_phase = sim.phase
+	# Shouts on the way, coming thicker near the end.
+	for mark: float in [100.0, 200.0, 250.0, 275.0, 290.0]:
+		if pulling and _last_feet < mark and feet >= mark:
+			play("cheer", 0.2 + 0.6 * mark / 300.0, randf_range(0.95, 1.12))
+	_last_feet = feet
+
+
+## Links snapping tight, and rattling while the sled is on the move.
+func _chain(sim: PullSim, pulling: bool, delta: float) -> void:
+	var taut := sim.chain_force > 0.0
+	if pulling and taut and _last_chain <= 0.0:
+		play("clank%d" % (randi() % 3), 0.8, randf_range(0.8, 1.0))
+	_last_chain = sim.chain_force
+	_next_rattle -= delta
+	if pulling and taut and sim.sled_v > 0.3 and _next_rattle <= 0.0:
+		play("clank%d" % (randi() % 3), randf_range(0.08, 0.22), randf_range(1.0, 1.4))
+		_next_rattle = randf_range(0.18, 0.6)
+
+
+## Eases a looping sound toward a volume, and stops it when silent.
+func _loop(name: String, volume: float, pitch: float, delta: float) -> void:
+	var player: AudioStreamPlayer = _loops[name]
+	var now := db_to_linear(player.volume_db) if player.playing else 0.0
+	now = lerpf(now, volume, 1.0 - exp(-10.0 * delta))
+	if now < 0.005 and volume <= 0.0:
+		player.stop()
+		return
+	player.volume_db = linear_to_db(maxf(now, 0.001))
+	player.pitch_scale = pitch
+	if not player.playing:
+		player.play()
