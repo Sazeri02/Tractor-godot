@@ -16,4 +16,4 @@ A 3D tractor-pulling game made in Godot 4.8. Drag the sled as far as you can. 30
 - Numbers you can change, each explained: [settings/tuning.cfg](settings/tuning.cfg)
 
 ## Sound
-Every sound is synthesised by `tools/art/build_audio.py`, so none needs a license or credit.
+Sounds are real CC0 recordings cut by `tools/art/build_audio.py`; see `assets/audio/CREDITS.md`.
