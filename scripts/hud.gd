@@ -134,7 +134,7 @@ func show_sim(sim: PullSim, delta: float) -> void:
 ## The same bar for both kinds of timing, so learning one teaches the other.
 func _show_timing(sim: PullSim) -> void:
 	var launching := sim.phase == PullSim.Phase.READY and not waiting
-	_timing.visible = launching or (sim.boosting and not waiting)
+	_timing.visible = launching or (sim.boosting and not waiting and sim.phase == PullSim.Phase.PULLING)
 	if launching:
 		_timing.show_value(sim.rev, PullSim.GREEN_FROM, PullSim.GREEN_TO, PullSim.REV_LIMIT)
 	elif sim.boosting:
