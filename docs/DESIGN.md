@@ -9,8 +9,8 @@ A realistic 3D tractor-pulling simulator in Godot 4.8. Start with an old farm tr
 - Godot 4.8 stable, Compatibility renderer. Thomas plays in the web browser, and Godot's browser builds only support that renderer.
 - The pull runs on our own physics in `scripts/pull_sim.gd`, not on Jolt. Rewind and the ghost need a run that repeats exactly, and Jolt does not promise that. Jolt stays switched on for loose props later.
 - Blender 5.3.1 (headless) for cleaning Sketchfab models. Runs from the command line only.
-- Sketchfab assets only. Keep each model's license and credit in `assets/sketchfab_credits/`.
-- The Sketchfab API key stays out of the repo, scripts and commits.
+- Art direction (Thomas, 2026-12-28): clean stylized low-poly, worn paint, warm light, chunky dirt, matching Thomas's four pictures. All models are built by `tools/art/build_art.py` into `assets/models/art.glb`; colours and wear are set by material name in `scripts/art.gd`. No downloaded models are in the game. Rebuild with `blender -b --python tools/art/build_art.py`.
+- Any downloaded asset needs a license that allows commercial use and a public repo, with its credit in `assets/sketchfab_credits/`. The Sketchfab API key stays out of the repo, scripts and commits.
 
 ## Folder layout
 - `scenes/`: `.tscn` scenes. `main.tscn` is the entry point.
@@ -39,6 +39,8 @@ A realistic 3D tractor-pulling simulator in Godot 4.8. Start with an old farm tr
 
 ## How the pull is built
 - `PullSim` is the whole run as plain numbers, with no graphics. It moves only through `step(throttle, launch)`, 120 times a second, and uses no randomness.
+- Driving is one button: hold for gas, let go to ease off. Thomas found the first version, with a sticky lever and a clutch key, unplayable (2026-12-28). The clutch works itself and the engine cannot stall. Keep it to one button.
+- After a run ends, a fresh press of the gas starts the next one, so a player never needs a second key.
 - `RunRecording` stores the driver's inputs. Feeding them to a new `PullSim` repeats the run exactly. `get_state()` and `set_state()` jump to any moment. Step 2 builds on these.
 - `TractorView`, `SledView` and `TrackView` only draw the `PullSim` they are given. A ghost can be a second pair of views on a second `PullSim`.
 - Any change to `PullSim` or `tuning.cfg` changes how old recordings play back, so saved recordings will need a version number.
@@ -48,10 +50,11 @@ A realistic 3D tractor-pulling simulator in Godot 4.8. Start with an old farm tr
 
 | Driver | Distance |
 |---|---|
-| Full throttle all the way | 100 to 150 ft |
-| Half throttle all the way | 150 to 180 ft |
-| Watches wheelspin, with human reactions | 260 to 290 ft |
-| Near-perfect throttle | 300 ft, barely |
+| Holds the gas all the way | 150 to 230 ft |
+| Lets go late when the wheels spin | 210 to 250 ft |
+| Lets go fairly quickly | 250 to 280 ft |
+| Lets go quickly | 270 to 295 ft |
+| Near-perfect throttle | 300 ft |
 
 ## Commands
 - Checks: `godot --headless --path . -s tests/test_sim.gd`

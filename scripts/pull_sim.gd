@@ -9,7 +9,7 @@ extends RefCounted
 ## The tractor and sled move along one line, x, in metres. Forces are in newtons.
 
 enum Phase { READY, PULLING, DONE }
-enum Ending { NONE, FULL_PULL, SPUN_OUT, STALLED, LIFTED }
+enum Ending { NONE, FULL_PULL, SPUN_OUT, BOGGED_DOWN }
 
 const TICKS_PER_SECOND := 120
 const SUBSTEPS := 4
@@ -25,12 +25,14 @@ const CHAIN_SLOPE := 0.2
 const FRONT_TIRE_STIFFNESS := 260000.0
 const FRONT_TIRE_DAMPING := 14000.0
 const STOPPED_SPEED := 0.04
+## Below this speed wheelspin is measured gently, or every start would count as a burnout.
+const CRAWL_SPEED := 2.2
 
 # Everything that changes during a run. STATE lists what get_state() saves.
 const STATE: PackedStringArray = [
 	"tick", "phase", "ending", "tractor_x", "tractor_v", "sled_x", "sled_v",
 	"engine_speed", "wheel_speed", "wheel_angle", "clutch", "pitch", "pitch_v",
-	"stopped_for", "slip", "chain_force", "front_load", "rear_load", "engine_alive",
+	"stopped_for", "slip", "chain_force", "front_load", "rear_load",
 	"throttle",
 ]
 var tick := 0
@@ -51,7 +53,6 @@ var slip := 0.0
 var chain_force := 0.0
 var front_load := 0.0
 var rear_load := 0.0
-var engine_alive := true
 var throttle := 0.0
 
 var track: Track
@@ -69,7 +70,8 @@ var _idle: float
 var _peak_speed: float
 var _peak_torque: float
 var _max_speed: float
-var _stall: float
+var _clutch_slip_from: float
+var _clutch_slip_to: float
 var _ratio: float
 var _efficiency: float
 var _engine_inertia: float
@@ -106,7 +108,8 @@ func _init(tuning: Tuning) -> void:
 	_peak_speed = tuning.num("engine", "peak_torque_rpm") / RPM
 	_peak_torque = tuning.num("engine", "peak_torque_nm")
 	_max_speed = tuning.num("engine", "max_rpm") / RPM
-	_stall = tuning.num("engine", "stall_rpm") / RPM
+	_clutch_slip_from = tuning.num("engine", "auto_clutch_open_rpm") / RPM
+	_clutch_slip_to = tuning.num("engine", "auto_clutch_closed_rpm") / RPM
 	_ratio = tuning.num("engine", "gear_ratio")
 	_efficiency = tuning.num("engine", "drivetrain_efficiency")
 	_engine_inertia = tuning.num("engine", "flywheel_inertia")
@@ -139,7 +142,7 @@ func _init(tuning: Tuning) -> void:
 	pitch = -front_load / (FRONT_TIRE_STIFFNESS * _wheelbase)
 
 
-## Advances the run by one tick. throttle_in is 0 to 1. launch lets the clutch out.
+## Advances the run by one tick. throttle_in is 0 to 1. launch starts the pull.
 func step(throttle_in: float, launch: bool) -> void:
 	throttle = clampf(throttle_in, 0.0, 1.0)
 	if phase == Phase.READY and launch:
@@ -179,7 +182,7 @@ func _substep() -> void:
 	var dug := track.dug_at(tractor_x)
 	var tread_speed := wheel_speed * _radius
 	var slip_speed := tread_speed - tractor_v
-	var reference := maxf(maxf(absf(tread_speed), absf(tractor_v)), 0.8)
+	var reference := maxf(maxf(absf(tread_speed), absf(tractor_v)), CRAWL_SPEED)
 	slip = slip_speed / reference
 	var max_force := rear_load * (_grip + _patch * quality) * (1.0 - _dug_loss * dug)
 	var drive := max_force * _grip_curve(slip)
@@ -194,15 +197,14 @@ func _substep() -> void:
 	var lock_torque := (difference / DT + engine_torque / _engine_inertia
 			+ _ratio * drive * _radius / wheel_inertia) \
 			/ (1.0 / _engine_inertia + _ratio * _ratio * _efficiency / wheel_inertia)
-	var cap := _clutch_cap * clutch
+	# The driver slips the clutch by themselves at low revs, so the engine never stalls.
+	var cap := _clutch_cap * clutch * smoothstep(_clutch_slip_from, _clutch_slip_to, engine_speed)
 	var clutch_torque := clampf(lock_torque, -cap, cap)
 	engine_speed = maxf(engine_speed + (engine_torque - clutch_torque) / _engine_inertia * DT, 0.0)
 	wheel_speed += (clutch_torque * _ratio * _efficiency - drive * _radius) / wheel_inertia * DT
 	if phase == Phase.DONE:
 		wheel_speed = move_toward(wheel_speed, tractor_v / _radius, 20.0 * DT)
 	wheel_angle = fmod(wheel_angle + wheel_speed * DT, TAU)
-	if engine_alive and engine_speed < _stall:
-		engine_alive = false
 
 	# --- Chain ---
 	var stretch := tractor_x - sled_x - _slack
@@ -241,8 +243,6 @@ func _with_friction(v: float, push: float, friction: float, mass: float) -> floa
 
 
 func _engine_torque() -> float:
-	if not engine_alive:
-		return -60.0 if engine_speed > 0.0 else 0.0
 	# A simple hump: strongest at the peak speed, weaker on both sides.
 	var away := (engine_speed - _peak_speed) / _peak_speed
 	var full := _peak_torque * maxf(1.0 - (0.75 if away < 0.0 else 0.45) * away * away, 0.1)
@@ -292,14 +292,12 @@ func _check_ending() -> void:
 	if sled_x >= _full_pull:
 		_finish(Ending.FULL_PULL)
 		return
-	if not engine_alive:
-		_finish(Ending.STALLED)
+	# The run cannot end before the sled has really moved, so a hesitant start costs nothing.
+	if sled_x < 0.5:
 		return
-	# Give the driver a few seconds to get the sled moving at the start.
-	var patience := 1.0 if sled_x > 0.3 else 4.0
 	stopped_for = stopped_for + 1.0 / TICKS_PER_SECOND if sled_v < STOPPED_SPEED else 0.0
-	if stopped_for >= patience:
-		_finish(Ending.SPUN_OUT if slip > 0.3 else Ending.LIFTED)
+	if stopped_for >= 1.0:
+		_finish(Ending.SPUN_OUT if slip > 0.3 else Ending.BOGGED_DOWN)
 
 
 func _finish(how: Ending) -> void:

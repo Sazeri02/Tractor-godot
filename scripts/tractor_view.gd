@@ -16,6 +16,8 @@ const HITCH := Vector3(0, -0.22, 0.86)
 const SINK := 0.16
 
 var number := 17
+## Set before adding to the scene to draw the see-through ghost of an earlier try.
+var ghost := false
 
 var _body := Node3D.new()
 var _rear_wheels: Array[Node3D] = []
@@ -37,6 +39,8 @@ func _ready() -> void:
 		Art.label(_body, str(number), Vector3(side * 0.392, 0.72, -1.62), side * PI / 2.0, 0.3)
 		_dirt.append(_build_dirt_spray(side))
 	_build_smoke()
+	if ghost:
+		set_ghost()
 
 
 ## Where the chain hooks on, in the world.
@@ -59,6 +63,16 @@ func set_ghost() -> void:
 	for spray in _dirt:
 		spray.visible = false
 	_smoke.visible = false
+	var tag := Label3D.new()
+	tag.text = "GHOST"
+	tag.font_size = 96
+	tag.pixel_size = 0.004
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.modulate = Color(0.45, 1.0, 0.95)
+	tag.outline_modulate = Color(0.04, 0.09, 0.11)
+	tag.outline_size = 28
+	tag.position = Vector3(0, 2.0, -0.4)
+	_body.add_child(tag)
 
 
 func show_sim(sim: PullSim) -> void:

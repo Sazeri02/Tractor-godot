@@ -83,7 +83,7 @@ void fragment() {
 	float bars = 0.78 + 0.42 * step(0.5, fract(along * 2.6 + across * 1.8));
 	color = mix(color, vec3(0.21, 0.085, 0.05) * bars * (1.0 + chunk), churn * 0.9);
 
-	ALBEDO = pow(color, vec3(2.2));
+	ALBEDO = color;
 	ROUGHNESS = mix(1.0, 0.82, quality);
 	SPECULAR = 0.15;
 }

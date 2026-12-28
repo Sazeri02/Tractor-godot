@@ -36,7 +36,7 @@ void fragment() {
 	if (wear > 0.0) {
 		float fine = value_noise(local * 17.0) * 0.65 + value_noise(local * 41.0) * 0.35;
 		float patchy = fine + (value_noise(local * 4.0) - 0.5) * 0.35;
-		c = mix(c, chip_color, smoothstep(0.76 - wear * 0.16, 0.8 - wear * 0.16, patchy));
+		c = mix(c, chip_color, smoothstep(0.86 - wear * 0.13, 0.9 - wear * 0.13, patchy) * 0.8);
 	}
 	ALBEDO = c;
 	ROUGHNESS = roughness;

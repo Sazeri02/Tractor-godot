@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>$GODOT_PROJECT_NAME</title>
-<meta name="claude:search" content="Last Ten Feet, a 3D tractor-pulling game that plays in the browser. The player works a throttle lever to drag a weighted sled down a dirt track, keeping wheelspin under control as the sled gets harder to pull, and tries for a 300 foot full pull. Simple blocky shapes at a county fair.">
+<meta name="claude:search" content="Last Ten Feet, a 3D tractor-pulling game that plays in the browser. The player holds and releases one gas button to drag a weighted sled down a dirt track, keeping wheelspin under control as the sled gets harder to pull, and tries for a 300 foot full pull. Simple blocky shapes at a county fair.">
 <style>
 @import url("https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Figtree:wght@400;600&display=swap");
 * { box-sizing: border-box }
@@ -17,9 +17,8 @@ canvas:focus { outline: none }
 	background: linear-gradient(#e9b45f 0 38%, #7a4a26 38% 40%, #4a2a16 40%)
 }
 h1 { margin: 0; font: 400 clamp(40px, 9vw, 92px)/1 "Alfa Slab One", Rockwell, Georgia, serif; color: #a8230f; text-shadow: 0 3px 0 #fbf1e0 }
-dl { margin: 0; display: grid; grid-template-columns: auto auto; gap: 6px 18px; text-align: left; background: #2b180d; padding: 18px 24px; border-radius: 8px }
-dt { font-weight: 600; color: #f5a824 }
-dd { margin: 0 }
+.how { margin: 0; background: #2b180d; padding: 18px 24px; border-radius: 8px; font-size: 19px; line-height: 1.7 }
+.how b { color: #f5a824 }
 button { min-width: 260px; min-height: 56px; border: 0; border-radius: 8px; background: #f5a824; color: #2b180d; font: 600 20px Figtree, system-ui, sans-serif; cursor: pointer }
 button:disabled { background: linear-gradient(90deg, #b9791a var(--done, 0%), #6b4526 0); color: #fbf1e0; cursor: default }
 button:focus-visible { outline: 3px solid #fbf1e0; outline-offset: 3px }
@@ -32,18 +31,16 @@ $GODOT_HEAD_INCLUDE
 <canvas id="canvas">Your browser cannot show this game.</canvas>
 <main id="cover">
 	<h1>Last Ten Feet</h1>
-	<dl>
-		<dt>W / S</dt><dd>Open or ease the throttle (or drag the lever)</dd>
-		<dt>Space</dt><dd>Let out the clutch and go</dd>
-		<dt>R</dt><dd>Start again</dd>
-		<dt>C</dt><dd>Change the camera</dd>
-	</dl>
+	<p class="how"><b>Hold Space</b> (or the throttle on screen) to pull.<br><b>Let go</b> when the wheels spin, then hold again.<br>Drag the sled 300 feet.</p>
 	<button id="play" disabled>Loading</button>
 	<p id="problem" role="alert"></p>
 </main>
 <script src="$GODOT_URL"></script>
 <script>
 {
+	const canvas = document.getElementById('canvas');
+	// Any press on the game gives it the keyboard back.
+	addEventListener('pointerdown', () => canvas.focus());
 	const config = $GODOT_CONFIG;
 	const play = document.getElementById('play');
 	const problem = document.getElementById('problem');
@@ -85,7 +82,7 @@ $GODOT_HEAD_INCLUDE
 				play.textContent = 'Starting';
 				engine.start({ args: ['--main-pack', pack].concat(config.args || []) }).then(() => {
 					document.getElementById('cover').remove();
-					document.getElementById('canvas').focus();
+					canvas.focus();
 				}, fail);
 			}, { once: true });
 		}, fail);

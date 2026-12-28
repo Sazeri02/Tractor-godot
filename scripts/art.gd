@@ -11,7 +11,7 @@ const LOOKS := {
 	"red_dark": ["8a1c15", 0.3],
 	"cream": ["ecdfbf", 0.25, {"chip_color": "8a7a58"}],
 	"plate": ["f1e7cb", 0.2, {"chip_color": "9a8a66"}],
-	"yellow": ["e5a912", 0.55, {"chip_color": "6b3d1c", "roughness": 0.65}],
+	"yellow": ["d69c14", 0.55, {"chip_color": "6b3d1c", "roughness": 0.65}],
 	"black": ["1d1c1f", 0.0],
 	"rubber": ["28252a", 0.0, {"roughness": 0.95, "mottle": 0.14}],
 	"iron": ["3a3a40", 0.3],

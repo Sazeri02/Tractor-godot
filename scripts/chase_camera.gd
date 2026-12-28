@@ -3,13 +3,20 @@ extends Camera3D
 ## Follows the tractor. C switches between the three views.
 
 ## Each view: where the camera sits and where it looks, both measured from the rear axle.
+## Side on, front quarter, and over the sled.
 const VIEWS: Array[Array] = [
-	[Vector3(4.6, 3.3, 6.2), Vector3(-0.4, 0.7, -4.5)],
-	[Vector3(6.6, 1.7, 0.6), Vector3(0, 0.9, 0.3)],
-	[Vector3(0.0, 2.45, -0.2), Vector3(0, 0.7, -9.0)],
+	[Vector3(13.6, 2.8, 1.6), Vector3(0, 1.58, 1.6)],
+	[Vector3(9.8, 3.1, -7.6), Vector3(0, 0.8, 1.8)],
+	[Vector3(7.2, 5.0, 12.6), Vector3(-1.4, 0.4, 1.4)],
 ]
+## How wide each view looks, in degrees. Width is held, so phones see the whole rig.
+const WIDTHS: Array[float] = [61.0, 52.0, 56.0]
 
 var view := 0
+
+
+func _ready() -> void:
+	keep_aspect = Camera3D.KEEP_WIDTH
 
 
 func next_view() -> void:
@@ -23,6 +30,7 @@ func show_sim(sim: PullSim, delta: float) -> void:
 		var time := sim.tick / float(PullSim.TICKS_PER_SECOND)
 		var strength := 0.012 * sim.throttle + 0.02 * clampf(sim.slip, 0.0, 1.0)
 		shake = Vector3(sin(time * 71.0), sin(time * 93.0), 0.0) * strength
+	fov = WIDTHS[view] if delta <= 0.0 else lerpf(fov, WIDTHS[view], 1.0 - exp(-8.0 * delta))
 	var wanted := axle + (VIEWS[view][0] as Vector3) + shake
 	# Snap along the track, glide when the view changes.
 	position.z = wanted.z if delta <= 0.0 else lerpf(position.z, wanted.z, 1.0 - exp(-12.0 * delta))
