@@ -136,7 +136,15 @@ func _build() -> void:
 	_slider.step = 0.1
 	_slider.focus_mode = Control.FOCUS_NONE
 	_slider.value_changed.connect(func(feet: float) -> void: start_dragged.emit(feet))
-	for node: Control in [_zone_note, _zone_from, _slider, _zone_to]:
+	_style_slider()
+	var middle := VBoxContainer.new()
+	middle.add_theme_constant_override("separation", -4)
+	middle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_zone_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	middle.add_child(_slider)
+	middle.add_child(_zone_note)
+	var rewind := HudStyle.label(26, "<<")
+	for node: Control in [rewind, _zone_from, middle, _zone_to]:
 		row.add_child(node)
 
 	_result.add_theme_stylebox_override("panel", HudStyle.panel())
@@ -155,6 +163,29 @@ func _build() -> void:
 	fresh.pressed.connect(func() -> void: new_pull_pressed.emit())
 	for node: Control in [_result_title, _result_text, again, fresh]:
 		result_list.add_child(node)
+
+
+## A thin gold line with a round cream handle.
+func _style_slider() -> void:
+	var line := StyleBoxFlat.new()
+	line.bg_color = HudStyle.ACCENT
+	line.set_corner_radius_all(3)
+	line.content_margin_top = 3
+	line.content_margin_bottom = 3
+	for part: String in ["slider", "grabber_area", "grabber_area_highlight"]:
+		_slider.add_theme_stylebox_override(part, line)
+	var fade := Gradient.new()
+	fade.offsets = PackedFloat32Array([0.0, 0.85, 1.0])
+	fade.colors = PackedColorArray([HudStyle.INK, HudStyle.INK, Color(HudStyle.INK, 0.0)])
+	var knob := GradientTexture2D.new()
+	knob.gradient = fade
+	knob.width = 26
+	knob.height = 26
+	knob.fill = GradientTexture2D.FILL_RADIAL
+	knob.fill_from = Vector2(0.5, 0.5)
+	knob.fill_to = Vector2(1.0, 0.5)
+	for part: String in ["grabber", "grabber_highlight", "grabber_disabled"]:
+		_slider.add_theme_icon_override(part, knob)
 
 
 func _place_bottom(root: Control, panel: PanelContainer, bottom: float) -> void:

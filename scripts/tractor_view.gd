@@ -54,7 +54,7 @@ func hitch_point(pitch: float) -> Vector3:
 ## Turns this tractor into the see-through blue ghost of an earlier try.
 func set_ghost() -> void:
 	var glass := StandardMaterial3D.new()
-	glass.albedo_color = Color(0.25, 0.95, 0.9, 0.32)
+	glass.albedo_color = Color(0.2, 0.9, 0.88, 0.45)
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
 	glass.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	for node: GeometryInstance3D in _body.find_children("*", "MeshInstance3D", true, false):
