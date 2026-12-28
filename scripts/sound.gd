@@ -9,6 +9,8 @@ const SETTINGS := "user://sound.cfg"
 const ENGINE_RPM := 1500.0
 
 static var muted := false
+## The one in the running pull, for the display to ring its hits on.
+static var current: Sound
 
 var _loops := {}
 var _shots: Array[AudioStreamPlayer] = []
@@ -22,7 +24,17 @@ var _next_rattle := 0.0
 var _next_beat := 0.0
 var _was_last_ten := false
 var _was_blown := false
+var _in_green := false
 var _last_hit := 0.0
+
+
+func _enter_tree() -> void:
+	current = self
+
+
+func _exit_tree() -> void:
+	if current == self:
+		current = null
 
 
 func _ready() -> void:
@@ -39,7 +51,7 @@ func _ready() -> void:
 		player.volume_db = -80.0
 		add_child(player)
 		_loops[name] = player
-	for i in 8:
+	for i in 14:
 		var player := AudioStreamPlayer.new()
 		add_child(player)
 		_shots.append(player)
@@ -77,6 +89,14 @@ func show_sim(sim: PullSim, delta: float) -> void:
 	_clock += delta
 	var pulling := sim.phase == PullSim.Phase.PULLING
 	var rpm := sim.engine_rpm()
+	var rev := Feel.number(sim, "rev") if sim.phase == PullSim.Phase.READY else 0.0
+	if rev > 0.02:
+		rpm = 700.0 + rev * 1700.0
+		var constants := (sim.get_script() as Script).get_script_constant_map()
+		var green := rev >= float(constants.get("GREEN_FROM", 2.0)) and rev <= float(constants.get("GREEN_TO", 2.0))
+		if green and not _in_green:
+			play("ding", 0.6, 1.5)
+		_in_green = green
 	var feet := sim.distance_feet()
 	var near := clampf(feet / 300.0, 0.0, 1.0)
 	var last_ten: bool = pulling and Feel.flag(sim, "last_ten")
@@ -89,6 +109,7 @@ func show_sim(sim: PullSim, delta: float) -> void:
 	# A struggling engine shudders.
 	var shudder := 1.0 + lugging * 0.05 * sin(_clock * 43.0)
 	var pitch := clampf(rpm / ENGINE_RPM, 0.35, 2.2) * shudder
+	load_amount = maxf(load_amount, rev * 0.8)
 	_loop("engine_idle", 0.55 * (1.0 - load_amount * 0.75), pitch, delta)
 	_loop("engine_load", 0.75 * load_amount, pitch, delta)
 
@@ -101,7 +122,7 @@ func show_sim(sim: PullSim, delta: float) -> void:
 	var excitement := near * near if pulling else 0.0
 	if last_ten:
 		excitement = 0.8 + 0.2 * tension
-	_loop("crowd", 0.16 + excitement * 0.84, 1.0 + excitement * 0.22, delta * (1.0 if last_ten else 0.4))
+	_loop("crowd", 0.09 + excitement * 0.91, 1.0 + excitement * 0.22, delta * (1.0 if last_ten else 0.4))
 	_loop("stamp", 0.35 + 0.55 * tension if last_ten else 0.0, 1.0 + tension * 0.35, delta)
 
 	if last_ten and not _was_last_ten:

@@ -45,6 +45,7 @@ var _touch := false
 var _boosted := false
 var _throttle := ThrottleSlider.new()
 var _result := PanelContainer.new()
+var _juice := Juice.new()
 var _result_title := HudStyle.label(44)
 var _result_distance := HudStyle.label(30)
 var _result_advice := HudStyle.label(22)
@@ -83,6 +84,9 @@ func set_next_words(words: String) -> void:
 
 
 func show_sim(sim: PullSim, delta: float) -> void:
+	_juice.show_sim(sim, get_parent(), delta)
+	# The result box waits until the finishing distance has had its moment.
+	_result.modulate.a = 0.0 if _juice.slamming() else 1.0
 	_distance.text = "%.1f ft" % sim.distance_feet()
 	_progress.value = sim.distance_feet()
 	_percent.text = "%d%%" % floori(clampf(sim.distance_feet() / _full_pull, 0.0, 1.0) * 100.0)
@@ -324,6 +328,7 @@ func _build() -> void:
 	_pause.gui_input.connect(func(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed:
 			_set_paused(false))
+	root.add_child(_juice)
 	root.add_child(_pause)
 	_pause.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_pause.vertical_alignment = VERTICAL_ALIGNMENT_CENTER

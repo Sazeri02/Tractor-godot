@@ -140,6 +140,38 @@ def main():
         wrap_add(stamp, int(i * 0.5 * RATE), clap)
     save("stamp", stamp + crowd_bed(2, 30, True) / 90.0, 0.8)
 
+    # Hits for things done well or badly.
+    def bell(f, seconds, decay):
+        u = time(seconds)
+        return sum(a * np.sin(2 * np.pi * f * r * u) * np.exp(-u * decay * r)
+                   for r, a in ((1, 1.0), (2, 0.4), (3.01, 0.2))) * np.minimum(u / 0.004, 1)
+
+    save("ding", bell(523.25, 0.45, 9), 0.6)
+
+    def notes(pitches, gap, seconds):
+        out = np.zeros(int(RATE * seconds))
+        for i, f in enumerate(pitches):
+            piece = bell(f, seconds - i * gap, 4)
+            out[int(i * gap * RATE):][: len(piece)] += piece
+        return out
+
+    save("perfect", notes((659.25, 830.6, 987.8, 1318.5), 0.055, 0.9), 0.85)
+    fan = notes((392.0, 523.25, 659.25, 784.0, 1046.5), 0.13, 1.8)
+    save("fanfare", np.tanh(fan / np.abs(fan).max() * 2.5), 0.7)
+
+    u = time(0.32)
+    buzz = np.sign(np.sin(2 * np.pi * np.cumsum(170 - 190 * u) / RATE)) + noise(len(u), 100, 900)
+    save("miss", buzz * np.exp(-u * 7), 0.5)
+
+    u = time(0.8)
+    rush = noise(len(u), 300, 4500) * np.sin(np.pi * u / 0.8) ** 2
+    save("whoosh", rush + np.sin(2 * np.pi * np.cumsum(120 + 700 * u) / RATE) * np.exp(-u * 4) * 0.4, 0.8)
+
+    u = time(1.1)
+    boom = np.tanh(3 * np.sin(2 * np.pi * np.cumsum(95 * np.exp(-u * 3) + 32) / RATE)) * np.exp(-u * 3.5)
+    boom += noise(len(u), 80, 2500) * np.exp(-u * 12) * 0.8
+    save("slam", boom, 0.97)
+
     t = time(0.9)
     horn = sum(np.sign(np.sin(2 * np.pi * f * t)) * a for f, a in ((349, 1.0), (440, 0.7), (523, 0.4)))
     horn = np.convolve(horn, np.ones(6) / 6, "same")
