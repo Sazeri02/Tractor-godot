@@ -21,6 +21,13 @@ var _turn_row := HBoxContainer.new()
 var _turn_left := _small_button("<")
 var _turn_right := _small_button(">")
 var _track_button := HudStyle.button("TO THE TRACK   >")
+var _money := HudStyle.label(22)
+var _setup_page := VBoxContainer.new()
+var _shop_page := VBoxContainer.new()
+var _tabs: Array[Button] = []
+## For each upgrade: the label showing its level, and its buy button.
+var _levels: Array[Label] = []
+var _buys: Array[Button] = []
 
 
 func setup(chosen: GarageSetup, garage: GarageView) -> void:
@@ -55,6 +62,13 @@ func _refresh() -> void:
 	for i in _swatches.size():
 		_swatches[i].set_meta("chosen", i == _setup.paint)
 		_swatches[i].queue_redraw()
+	_money.text = "$%d" % _setup.money
+	for i in _buys.size():
+		var key: String = GarageSetup.UPGRADES[i][0]
+		var cost := _setup.price(key)
+		_levels[i].text = "LEVEL %d / %d" % [_setup.get(key), GarageSetup.MAX_LEVEL]
+		_buys[i].text = "$%d" % cost if cost > 0 else "MAXED"
+		_buys[i].disabled = cost == 0 or cost > _setup.money
 
 
 func _choose_paint(index: int) -> void:
@@ -69,6 +83,21 @@ func _change_number(by: int) -> void:
 	_garage.set_number(_setup.number)
 	_refresh()
 	_setup.save()
+
+
+func _show_page(shop: bool) -> void:
+	_setup_page.visible = not shop
+	_shop_page.visible = shop
+	for i in _tabs.size():
+		_tabs[i].modulate = Color.WHITE if (i == 1) == shop else Color(1, 1, 1, 0.55)
+	# The panel changes height once the hidden page has left the layout.
+	_fit.call_deferred()
+
+
+func _buy(key: String) -> void:
+	if _setup.buy(key):
+		_refresh()
+		_setup.save()
 
 
 func _edit_name() -> void:
@@ -150,7 +179,12 @@ func _build() -> void:
 
 	var stock := HudStyle.label(20, "STOCK CLASS")
 	stock.add_theme_color_override("font_color", HudStyle.ACCENT)
-	list.add_child(stock)
+	stock.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_money.add_theme_color_override("font_color", HudStyle.TEAL)
+	var top_row := HBoxContainer.new()
+	top_row.add_child(stock)
+	top_row.add_child(_money)
+	list.add_child(top_row)
 	var name_row := HBoxContainer.new()
 	_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_name.clip_text = true
@@ -170,9 +204,22 @@ func _build() -> void:
 	for node: Control in [_name, _name_edit, pencil]:
 		name_row.add_child(node)
 	list.add_child(name_row)
-	list.add_child(HSeparator.new())
+	var tabs := HBoxContainer.new()
+	for i in 2:
+		var tab := _small_button(["SETUP", "UPGRADES"][i])
+		tab.focus_mode = Control.FOCUS_ALL
+		tab.add_theme_font_size_override("font_size", 20)
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tab.pressed.connect(_show_page.bind(i == 1))
+		_tabs.append(tab)
+		tabs.add_child(tab)
+	list.add_child(tabs)
+	for page: VBoxContainer in [_setup_page, _shop_page]:
+		page.add_theme_constant_override("separation", 6)
+		list.add_child(page)
+	_build_shop()
 
-	list.add_child(HudStyle.label(21, "PAINT"))
+	_setup_page.add_child(HudStyle.label(21, "PAINT"))
 	var paints := HBoxContainer.new()
 	paints.add_theme_constant_override("separation", 10)
 	for i in GarageSetup.PAINTS.size():
@@ -181,7 +228,7 @@ func _build() -> void:
 		swatch.draw.connect(_draw_check.bind(swatch, GarageSetup.PAINTS[i]))
 		_swatches.append(swatch)
 		paints.add_child(swatch)
-	list.add_child(paints)
+	_setup_page.add_child(paints)
 
 	var number_row := HBoxContainer.new()
 	number_row.add_theme_constant_override("separation", 10)
@@ -199,13 +246,13 @@ func _build() -> void:
 		node.focus_mode = Control.FOCUS_ALL
 	for node: Control in [less, _number, more]:
 		number_row.add_child(node)
-	list.add_child(number_row)
-	list.add_child(HSeparator.new())
+	_setup_page.add_child(number_row)
+	_setup_page.add_child(HSeparator.new())
 
-	_add_slider(list, "TIRE PRESSURE", _psi, Vector3(6, 24, 1), _setup.psi,
+	_add_slider(_setup_page, "TIRE PRESSURE", _psi, Vector3(6, 24, 1), _setup.psi,
 			"Soft suits pale dry dirt. Firm suits dark damp dirt.",
 			func(value: float) -> void: _setup.psi = value)
-	_add_slider(list, "FRONT BALLAST", _ballast, Vector3(0, 400, 25), _setup.ballast,
+	_add_slider(_setup_page, "FRONT BALLAST", _ballast, Vector3(0, 400, 25), _setup.ballast,
 			"More keeps the nose down. Less puts more weight on the rear.",
 			func(value: float) -> void: _setup.ballast = value)
 
@@ -215,6 +262,37 @@ func _build() -> void:
 		_keep_name()
 		track_pressed.emit())
 	list.add_child(_track_button)
+	_show_page(false)
+
+
+func _build_shop() -> void:
+	for upgrade in GarageSetup.UPGRADES:
+		var row := HBoxContainer.new()
+		var words := VBoxContainer.new()
+		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		words.add_theme_constant_override("separation", -2)
+		words.add_child(HudStyle.label(22, upgrade[1]))
+		var note := HudStyle.label(13, upgrade[2])
+		note.modulate.a = 0.7
+		words.add_child(note)
+		var level := HudStyle.label(14)
+		level.add_theme_color_override("font_color", HudStyle.ACCENT)
+		words.add_child(level)
+		var buy := _small_button("")
+		buy.focus_mode = Control.FOCUS_ALL
+		buy.custom_minimum_size = Vector2(100, 52)
+		buy.add_theme_stylebox_override("disabled", HudStyle.panel(Color(0.16, 0.17, 0.2)))
+		buy.add_theme_color_override("font_disabled_color", Color(0.6, 0.6, 0.62))
+		buy.pressed.connect(_buy.bind(upgrade[0]))
+		row.add_child(words)
+		row.add_child(buy)
+		_shop_page.add_child(row)
+		_shop_page.add_child(HSeparator.new())
+		_levels.append(level)
+		_buys.append(buy)
+	var tip := HudStyle.label(13, "Place higher at the fair to win more money.")
+	tip.modulate.a = 0.7
+	_shop_page.add_child(tip)
 
 
 ## The range is (lowest, highest, step).

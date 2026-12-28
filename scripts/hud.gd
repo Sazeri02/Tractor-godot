@@ -39,6 +39,7 @@ var _garage := HudStyle.button("BACK TO GARAGE")
 var _again := HudStyle.button("NEXT PULL  >")
 var _event_name := "COUNTY FAIR"
 var _pull_name := "PULL 1 / 3"
+var _standing := HudStyle.label(21)
 var _full_pull: float
 var _best_slip: float
 var _spinning_for := 0.0
@@ -57,6 +58,11 @@ func set_event(event_name: String, pull_name: String) -> void:
 	_pull_name = pull_name
 
 
+## Your place in the contest, under the event sign.
+func set_standing(words: String) -> void:
+	_standing.text = words
+
+
 func set_next_words(words: String) -> void:
 	_again.text = words
 
@@ -66,6 +72,7 @@ func show_sim(sim: PullSim, delta: float) -> void:
 	_progress.value = sim.distance_feet()
 	_percent.text = "%d%%" % floori(clampf(sim.distance_feet() / _full_pull, 0.0, 1.0) * 100.0)
 	_event.text = "RETAKE" if practice else _event_name
+	_standing.visible = not practice
 	_best.text = "PRACTICE" if practice else _pull_name
 	var pulling := sim.phase == PullSim.Phase.PULLING
 	var running := sim.phase != PullSim.Phase.DONE
@@ -140,6 +147,11 @@ func _build() -> void:
 	row.add_child(flag)
 	row.add_child(words_left)
 	sign_box.add_child(row)
+
+	_standing.position = Vector2(20, 92)
+	_standing.add_theme_color_override("font_outline_color", Color(0.1, 0.06, 0.03, 0.95))
+	_standing.add_theme_constant_override("outline_size", 8)
+	root.add_child(_standing)
 
 	# Distance and progress, top middle.
 	var top := _stack(root, Control.PRESET_CENTER_TOP, 520)
