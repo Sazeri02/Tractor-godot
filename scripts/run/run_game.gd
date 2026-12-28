@@ -241,7 +241,7 @@ func _finish() -> void:
 	run.used_second_winds(_sim.saved)
 	var gone := _sim.outcome in [RunSim.Outcome.BLOWN, RunSim.Outcome.TIPPED]
 	var mark := _sim.mark
-	_result = run.finish_pull(_sim.past_mark, roundi(_sim.pot), gone)
+	_result = run.finish_pull(_sim.past_mark, roundi(_sim.pot), gone, _sim.distance_feet())
 	var how := "ENGINE BLOWN" if _sim.outcome == RunSim.Outcome.BLOWN else "TIPPED OVER"
 	match _result:
 		RunState.Result.LOST:
@@ -266,7 +266,7 @@ func _go_on() -> void:
 	_mode = Mode.END
 	_hud.hide()
 	var won := _result == RunState.Result.WON
-	var opened := profile.record(RunRivals.ALL.size() if won else run.round_index, won)
+	var opened := profile.record(RunRivals.ALL.size() if won else run.round_index, won, run.earned)
 	_end.show_end(profile, run, won, opened)
 
 
@@ -348,7 +348,7 @@ func _show_words() -> void:
 		_hud.big_color = HudStyle.BAD if _hud.danger else HudStyle.ACCENT
 		_hud.small = "MONEY x%.1f" % _sim.pay()
 		if run.round_index < 2:
-			_hud.hint = "LET GO AND STOP TO KEEP THE MONEY"
+			_hud.hint = "HOLD ON FOR MORE MONEY. LET GO BEFORE IT BLOWS."
 	else:
 		var left := _sim.mark - _sim.distance_feet()
 		_hud.big = "%d FT TO GO" % ceili(maxf(left, 0.0))
