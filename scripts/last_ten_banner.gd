@@ -44,8 +44,8 @@ func show_moment(on: bool, tension: float, real_delta: float) -> void:
 
 func _draw() -> void:
 	var pop := exp(-4.0 * fposmod(_beat, 1.0))
-	var tall := int(64.0 + 12.0 * pop)
-	var at := Vector2(0, 236.0 + tall * 0.3)
+	var tall := int(42.0 + 8.0 * pop)
+	var at := Vector2(0, 208.0 + tall * 0.3)
 	var color := HudStyle.ACCENT.lerp(HudStyle.BAD.lightened(0.15), _tension)
 	draw_string_outline(HudStyle.font(), at, _words, HORIZONTAL_ALIGNMENT_CENTER, size.x, tall, 18, Color(0.08, 0.03, 0.02, 0.95))
 	draw_string(HudStyle.font(), at, _words, HORIZONTAL_ALIGNMENT_CENTER, size.x, tall, color)
