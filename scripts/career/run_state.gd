@@ -6,7 +6,7 @@ extends RefCounted
 enum Result { NEXT, LOST, WON }
 
 const MAX_DAMAGE := 3
-const TUNED_EACH := 0.05
+const TUNED_EACH := 0.06
 ## Each point of damage costs this much pull and heat room.
 const DAMAGE_PULL := 0.1
 const DAMAGE_HEAT := 8.0
