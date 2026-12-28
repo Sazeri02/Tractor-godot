@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>$GODOT_PROJECT_NAME</title>
+<meta name="claude:search" content="Last Ten Feet, a 3D tractor-pulling game that plays in the browser. The player works a throttle lever to drag a weighted sled down a dirt track, keeping wheelspin under control as the sled gets harder to pull, and tries for a 300 foot full pull. Simple blocky shapes at a county fair.">
+<style>
+@import url("https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Figtree:wght@400;600&display=swap");
+* { box-sizing: border-box }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #2b180d; touch-action: none }
+canvas { display: block }
+canvas:focus { outline: none }
+#cover {
+	position: fixed; inset: 0; overflow: auto; display: grid; align-content: center; justify-items: center; gap: 22px;
+	padding: 24px; text-align: center; color: #fbf1e0; font: 17px/1.5 Figtree, system-ui, sans-serif;
+	background: linear-gradient(#e9b45f 0 38%, #7a4a26 38% 40%, #4a2a16 40%)
+}
+h1 { margin: 0; font: 400 clamp(40px, 9vw, 92px)/1 "Alfa Slab One", Rockwell, Georgia, serif; color: #a8230f; text-shadow: 0 3px 0 #fbf1e0 }
+dl { margin: 0; display: grid; grid-template-columns: auto auto; gap: 6px 18px; text-align: left; background: #2b180d; padding: 18px 24px; border-radius: 8px }
+dt { font-weight: 600; color: #f5a824 }
+dd { margin: 0 }
+button { min-width: 260px; min-height: 56px; border: 0; border-radius: 8px; background: #f5a824; color: #2b180d; font: 600 20px Figtree, system-ui, sans-serif; cursor: pointer }
+button:disabled { background: linear-gradient(90deg, #b9791a var(--done, 0%), #6b4526 0); color: #fbf1e0; cursor: default }
+button:focus-visible { outline: 3px solid #fbf1e0; outline-offset: 3px }
+#problem { max-width: 60ch; margin: 0 }
+#problem:empty { display: none }
+</style>
+$GODOT_HEAD_INCLUDE
+</head>
+<body>
+<canvas id="canvas">Your browser cannot show this game.</canvas>
+<main id="cover">
+	<h1>Last Ten Feet</h1>
+	<dl>
+		<dt>W / S</dt><dd>Open or ease the throttle (or drag the lever)</dd>
+		<dt>Space</dt><dd>Let out the clutch and go</dd>
+		<dt>R</dt><dd>Start again</dd>
+		<dt>C</dt><dd>Change the camera</dd>
+	</dl>
+	<button id="play" disabled>Loading</button>
+	<p id="problem" role="alert"></p>
+</main>
+<script src="$GODOT_URL"></script>
+<script>
+{
+	const config = $GODOT_CONFIG;
+	const play = document.getElementById('play');
+	const problem = document.getElementById('problem');
+	const fail = (error) => {
+		console.error(error);
+		play.hidden = true;
+		problem.textContent = 'The game could not start: ' + (error?.message ?? error);
+	};
+	const missing = Engine.getMissingFeatures({ threads: $GODOT_THREADS_ENABLED });
+	if (missing.length) {
+		fail('this browser is missing ' + missing.join(', '));
+	} else {
+		const pack = config.mainPack || config.executable + '.pck';
+		const engine = new Engine({
+			...config,
+			onProgress(current, total) {
+				if (total > 0) {
+					const percent = Math.min(100, Math.round(current / total * 100));
+					play.style.setProperty('--done', percent + '%');
+					play.textContent = 'Loading ' + percent + '%';
+				}
+			},
+		});
+		// Load first and start on a click, so the browser gives the game the keyboard and sound.
+		Promise.all([engine.init(config.executable), engine.preloadFile(pack, pack)]).then(() => {
+			play.disabled = false;
+			play.textContent = 'Play';
+			play.focus();
+			play.addEventListener('click', () => {
+				play.disabled = true;
+				play.textContent = 'Starting';
+				engine.start({ args: ['--main-pack', pack].concat(config.args || []) }).then(() => {
+					document.getElementById('cover').remove();
+					document.getElementById('canvas').focus();
+				}, fail);
+			}, { once: true });
+		}, fail);
+	}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,321 @@
+class_name PullSim
+extends RefCounted
+## The physics of one pull, with no graphics and no Godot nodes.
+##
+## It moves forward only through step(), always by the same slice of time, and uses no
+## randomness. The same inputs therefore always give the same run, and get_state() /
+## set_state() can jump to any moment. Rewind and the ghost build on those two facts.
+##
+## The tractor and sled move along one line, x, in metres. Forces are in newtons.
+
+enum Phase { READY, PULLING, DONE }
+enum Ending { NONE, FULL_PULL, SPUN_OUT, STALLED, LIFTED }
+
+const TICKS_PER_SECOND := 120
+const SUBSTEPS := 4
+const DT := 1.0 / (TICKS_PER_SECOND * SUBSTEPS)
+const G := 9.81
+const RPM := 60.0 / TAU
+const FEET := 3.28084
+const WHEEL_INERTIA := 220.0
+const CHAIN_STIFFNESS := 420000.0
+const CHAIN_DAMPING := 26000.0
+## The chain runs downhill to the sled by this much for each metre back.
+const CHAIN_SLOPE := 0.2
+const FRONT_TIRE_STIFFNESS := 260000.0
+const FRONT_TIRE_DAMPING := 14000.0
+const STOPPED_SPEED := 0.04
+
+# Everything that changes during a run. STATE lists what get_state() saves.
+const STATE: PackedStringArray = [
+	"tick", "phase", "ending", "tractor_x", "tractor_v", "sled_x", "sled_v",
+	"engine_speed", "wheel_speed", "wheel_angle", "clutch", "pitch", "pitch_v",
+	"stopped_for", "slip", "chain_force", "front_load", "rear_load", "engine_alive",
+	"throttle",
+]
+var tick := 0
+var phase := Phase.READY
+var ending := Ending.NONE
+var tractor_x := 0.0
+var tractor_v := 0.0
+var sled_x := 0.0
+var sled_v := 0.0
+var engine_speed := 0.0
+var wheel_speed := 0.0
+var wheel_angle := 0.0
+var clutch := 0.0
+var pitch := 0.0
+var pitch_v := 0.0
+var stopped_for := 0.0
+var slip := 0.0
+var chain_force := 0.0
+var front_load := 0.0
+var rear_load := 0.0
+var engine_alive := true
+var throttle := 0.0
+
+var track: Track
+
+# Copies of the tuning numbers, read once because step() runs very often.
+var _mass: float
+var _cg_a: float
+var _cg_h: float
+var _wheelbase: float
+var _hitch_h: float
+var _hitch_b: float
+var _max_pitch: float
+var _pitch_inertia: float
+var _idle: float
+var _peak_speed: float
+var _peak_torque: float
+var _max_speed: float
+var _stall: float
+var _ratio: float
+var _efficiency: float
+var _engine_inertia: float
+var _clutch_cap: float
+var _clutch_time: float
+var _radius: float
+var _grip: float
+var _best_slip: float
+var _spin_grip: float
+var _rolling: float
+var _patch: float
+var _dig_rate: float
+var _dug_loss: float
+var _dug_drag: float
+var _sled_mass: float
+var _box_travel: float
+var _skid_start: float
+var _skid_end: float
+var _load_curve: float
+var _skid_mu: float
+var _slack: float
+var _full_pull: float
+
+
+func _init(tuning: Tuning) -> void:
+	_mass = tuning.num("tractor", "mass_kg")
+	_cg_a = tuning.num("tractor", "weight_ahead_of_rear_axle_m")
+	_cg_h = tuning.num("tractor", "weight_height_m")
+	_wheelbase = tuning.num("tractor", "wheelbase_m")
+	_hitch_h = tuning.num("tractor", "hitch_height_m")
+	_hitch_b = tuning.num("tractor", "hitch_behind_axle_m")
+	_max_pitch = deg_to_rad(tuning.num("tractor", "max_nose_lift_degrees"))
+	_idle = tuning.num("engine", "idle_rpm") / RPM
+	_peak_speed = tuning.num("engine", "peak_torque_rpm") / RPM
+	_peak_torque = tuning.num("engine", "peak_torque_nm")
+	_max_speed = tuning.num("engine", "max_rpm") / RPM
+	_stall = tuning.num("engine", "stall_rpm") / RPM
+	_ratio = tuning.num("engine", "gear_ratio")
+	_efficiency = tuning.num("engine", "drivetrain_efficiency")
+	_engine_inertia = tuning.num("engine", "flywheel_inertia")
+	_clutch_cap = tuning.num("engine", "clutch_torque_nm")
+	_clutch_time = tuning.num("engine", "clutch_engage_seconds")
+	_radius = tuning.num("tires", "rear_radius_m")
+	_grip = tuning.num("tires", "peak_grip")
+	_best_slip = tuning.num("tires", "best_wheelspin")
+	_spin_grip = tuning.num("tires", "spinning_grip")
+	_rolling = tuning.num("tires", "rolling_resistance")
+	_patch = tuning.num("dirt", "patch_strength")
+	_dig_rate = tuning.num("dirt", "dig_rate")
+	_dug_loss = tuning.num("dirt", "dug_grip_loss")
+	_dug_drag = tuning.num("dirt", "dug_drag")
+	_sled_mass = tuning.num("sled", "mass_kg")
+	_box_travel = tuning.num("sled", "box_travel_m")
+	_skid_start = tuning.num("sled", "skid_load_start")
+	_skid_end = tuning.num("sled", "skid_load_end")
+	_load_curve = tuning.num("sled", "load_curve")
+	_skid_mu = tuning.num("sled", "skid_friction")
+	_slack = tuning.num("sled", "chain_slack_m")
+	_full_pull = tuning.num("contest", "full_pull_feet") / FEET
+
+	# About the rear axle, treating the body as a block roughly as long as the wheelbase.
+	_pitch_inertia = _mass * (_cg_a * _cg_a + _cg_h * _cg_h * 0.3 + _wheelbase * _wheelbase * 0.16)
+	track = Track.new(tuning)
+	engine_speed = _idle
+	front_load = _mass * G * _cg_a / _wheelbase
+	rear_load = _mass * G - front_load
+	pitch = -front_load / (FRONT_TIRE_STIFFNESS * _wheelbase)
+
+
+## Advances the run by one tick. throttle_in is 0 to 1. launch lets the clutch out.
+func step(throttle_in: float, launch: bool) -> void:
+	throttle = clampf(throttle_in, 0.0, 1.0)
+	if phase == Phase.READY and launch:
+		phase = Phase.PULLING
+	for i in SUBSTEPS:
+		_substep()
+	tick += 1
+	if phase == Phase.PULLING:
+		_check_ending()
+
+
+func _substep() -> void:
+	# --- Engine ---
+	if phase == Phase.DONE:
+		throttle = 0.0
+		clutch = 0.0
+	elif phase == Phase.PULLING:
+		clutch = minf(clutch + DT / _clutch_time, 1.0)
+	var engine_torque := _engine_torque()
+
+	# --- Weight on the tires ---
+	# The nose rests on springy front tires. Pitch is measured about the rear axle.
+	var nose_drop := -pitch * _wheelbase
+	front_load = 0.0
+	if nose_drop > 0.0:
+		front_load = maxf(nose_drop * FRONT_TIRE_STIFFNESS - pitch_v * _wheelbase * FRONT_TIRE_DAMPING, 0.0)
+	var hitch_height := maxf(_hitch_h - _hitch_b * sin(pitch), 0.05)
+	# The chain slopes down to the sled, so it also pulls the back of the tractor down.
+	var chain_down := chain_force * CHAIN_SLOPE
+	var bar_load := 0.0
+	if pitch > _max_pitch:
+		bar_load = maxf((pitch - _max_pitch) * 900000.0 + pitch_v * 60000.0, 0.0)
+	rear_load = maxf(_mass * G + chain_down - front_load - bar_load, 0.0)
+
+	# --- Tire on dirt ---
+	var quality := track.quality_at(tractor_x)
+	var dug := track.dug_at(tractor_x)
+	var tread_speed := wheel_speed * _radius
+	var slip_speed := tread_speed - tractor_v
+	var reference := maxf(maxf(absf(tread_speed), absf(tractor_v)), 0.8)
+	slip = slip_speed / reference
+	var max_force := rear_load * (_grip + _patch * quality) * (1.0 - _dug_loss * dug)
+	var drive := max_force * _grip_curve(slip)
+	# How quickly the force grows with wheel speed. Used to keep the fast-reacting wheel stable.
+	var stiffness := 2.0 * max_force / (_best_slip * reference) if absf(slip) < _best_slip else 0.0
+	if slip_speed > 0.0 and phase != Phase.READY:
+		track.dig(tractor_x, _dig_rate * slip_speed * (rear_load / (_mass * G)) * DT)
+
+	# --- Clutch, engine and wheels ---
+	var wheel_inertia := WHEEL_INERTIA + DT * stiffness * _radius * _radius
+	var difference := engine_speed - wheel_speed * _ratio
+	var lock_torque := (difference / DT + engine_torque / _engine_inertia
+			+ _ratio * drive * _radius / wheel_inertia) \
+			/ (1.0 / _engine_inertia + _ratio * _ratio * _efficiency / wheel_inertia)
+	var cap := _clutch_cap * clutch
+	var clutch_torque := clampf(lock_torque, -cap, cap)
+	engine_speed = maxf(engine_speed + (engine_torque - clutch_torque) / _engine_inertia * DT, 0.0)
+	wheel_speed += (clutch_torque * _ratio * _efficiency - drive * _radius) / wheel_inertia * DT
+	if phase == Phase.DONE:
+		wheel_speed = move_toward(wheel_speed, tractor_v / _radius, 20.0 * DT)
+	wheel_angle = fmod(wheel_angle + wheel_speed * DT, TAU)
+	if engine_alive and engine_speed < _stall:
+		engine_alive = false
+
+	# --- Chain ---
+	var stretch := tractor_x - sled_x - _slack
+	chain_force = 0.0
+	if stretch > 0.0:
+		chain_force = maxf(stretch * CHAIN_STIFFNESS + (tractor_v - sled_v) * CHAIN_DAMPING, 0.0)
+
+	# --- Tractor ---
+	var drag := (_mass * G) * _rolling + rear_load * _dug_drag * dug
+	if phase == Phase.DONE:
+		drag += _mass * 2.5
+	var old_v := tractor_v
+	tractor_v = _with_friction(tractor_v, drive - chain_force, drag, _mass)
+	var acceleration := (tractor_v - old_v) / DT
+	tractor_x += tractor_v * DT
+
+	# --- Nose lift ---
+	# The dirt pushes at ground level and the axle is one radius up, so torques are taken
+	# about the tire's contact point.
+	var arm := _cg_a * cos(pitch) - _cg_h * sin(pitch)
+	var torque := chain_force * hitch_height + chain_down * _hitch_b + _mass * acceleration * _cg_h \
+			- _mass * G * arm + front_load * _wheelbase - bar_load * _hitch_b
+	pitch_v += torque / _pitch_inertia * DT
+	pitch_v *= 1.0 - 0.6 * DT
+	pitch += pitch_v * DT
+
+	# --- Sled ---
+	sled_v = _with_friction(sled_v, chain_force, sled_resistance(), _sled_mass)
+	sled_x += sled_v * DT
+
+
+## Friction only ever slows things down. It never pushes them backwards.
+func _with_friction(v: float, push: float, friction: float, mass: float) -> float:
+	var free := v + push / mass * DT
+	return move_toward(free, 0.0, friction / mass * DT)
+
+
+func _engine_torque() -> float:
+	if not engine_alive:
+		return -60.0 if engine_speed > 0.0 else 0.0
+	# A simple hump: strongest at the peak speed, weaker on both sides.
+	var away := (engine_speed - _peak_speed) / _peak_speed
+	var full := _peak_torque * maxf(1.0 - (0.75 if away < 0.0 else 0.45) * away * away, 0.1)
+	if engine_speed > _max_speed:
+		full = 0.0
+	var friction := 25.0 + 0.32 * engine_speed
+	# The governor keeps the engine idling when the lever is closed.
+	var fuel := maxf(throttle, clampf((_idle - engine_speed) * 0.05 + 0.08, 0.0, 0.5))
+	return full * fuel - friction * (1.0 - fuel)
+
+
+## Share of the available grip for an amount of wheelspin: rises to 1, then falls away.
+func _grip_curve(s: float) -> float:
+	var a := absf(s)
+	var share: float
+	if a < _best_slip:
+		var t := a / _best_slip
+		share = t * (2.0 - t)
+	else:
+		share = lerpf(1.0, _spin_grip, smoothstep(_best_slip, 0.75, a))
+	return share * signf(s)
+
+
+## Force needed to keep the sled sliding at its current position.
+func sled_resistance() -> float:
+	return _sled_mass * G * (skid_share() * _skid_mu + 0.015)
+
+
+## 0 when the weight box is at the back of the sled, 1 when it is fully forward.
+func box_progress() -> float:
+	return clampf(sled_x / _box_travel, 0.0, 1.0)
+
+
+func skid_share() -> float:
+	return lerpf(_skid_start, _skid_end, pow(box_progress(), _load_curve))
+
+
+func distance_feet() -> float:
+	return minf(sled_x, _full_pull) * FEET
+
+
+func engine_rpm() -> float:
+	return engine_speed * RPM
+
+
+func _check_ending() -> void:
+	if sled_x >= _full_pull:
+		_finish(Ending.FULL_PULL)
+		return
+	if not engine_alive:
+		_finish(Ending.STALLED)
+		return
+	# Give the driver a few seconds to get the sled moving at the start.
+	var patience := 1.0 if sled_x > 0.3 else 4.0
+	stopped_for = stopped_for + 1.0 / TICKS_PER_SECOND if sled_v < STOPPED_SPEED else 0.0
+	if stopped_for >= patience:
+		_finish(Ending.SPUN_OUT if slip > 0.3 else Ending.LIFTED)
+
+
+func _finish(how: Ending) -> void:
+	ending = how
+	phase = Phase.DONE
+
+
+## Everything needed to return to this exact moment.
+func get_state() -> Dictionary:
+	var state := {"dug": track.dug.duplicate()}
+	for key in STATE:
+		state[key] = get(key)
+	return state
+
+
+func set_state(state: Dictionary) -> void:
+	track.dug = (state["dug"] as PackedFloat32Array).duplicate()
+	for key in STATE:
+		set(key, state[key])
