@@ -17,6 +17,11 @@ const DT := 1.0 / (TICKS_PER_SECOND * SUBSTEPS)
 const G := 9.81
 const RPM := 60.0 / TAU
 const FEET := 3.28084
+const KG_PER_LB := 0.4536
+const BALLAST_AHEAD := 0.7
+## The wheelie bars touch the ground this far behind the rear axle.
+const BARS_BEHIND := 1.5
+const NORMAL_PRESSURE := 12.0
 const WHEEL_INERTIA := 220.0
 const CHAIN_STIFFNESS := 420000.0
 const CHAIN_DAMPING := 26000.0
@@ -82,6 +87,7 @@ var _grip: float
 var _best_slip: float
 var _spin_grip: float
 var _rolling: float
+var _pressure: float
 var _patch: float
 var _dig_rate: float
 var _dug_loss: float
@@ -97,10 +103,14 @@ var _full_pull: float
 
 
 func _init(tuning: Tuning) -> void:
-	_mass = tuning.num("tractor", "mass_kg")
-	_cg_a = tuning.num("tractor", "weight_ahead_of_rear_axle_m")
+	var bare_mass := tuning.num("tractor", "mass_kg")
+	var ballast := tuning.num("setup", "front_ballast_lb") * KG_PER_LB
+	_mass = bare_mass + ballast
 	_cg_h = tuning.num("tractor", "weight_height_m")
 	_wheelbase = tuning.num("tractor", "wheelbase_m")
+	# The ballast hangs in front of the front axle, so it holds the nose down.
+	_cg_a = (bare_mass * tuning.num("tractor", "weight_ahead_of_rear_axle_m")
+			+ ballast * (_wheelbase + BALLAST_AHEAD)) / _mass
 	_hitch_h = tuning.num("tractor", "hitch_height_m")
 	_hitch_b = tuning.num("tractor", "hitch_behind_axle_m")
 	_max_pitch = deg_to_rad(tuning.num("tractor", "max_nose_lift_degrees"))
@@ -119,7 +129,9 @@ func _init(tuning: Tuning) -> void:
 	_grip = tuning.num("tires", "peak_grip")
 	_best_slip = tuning.num("tires", "best_wheelspin")
 	_spin_grip = tuning.num("tires", "spinning_grip")
-	_rolling = tuning.num("tires", "rolling_resistance")
+	_pressure = tuning.num("setup", "tire_pressure_psi")
+	# Soft tires roll harder.
+	_rolling = tuning.num("tires", "rolling_resistance") * sqrt(NORMAL_PRESSURE / _pressure)
 	_patch = tuning.num("dirt", "patch_strength")
 	_dig_rate = tuning.num("dirt", "dig_rate")
 	_dug_loss = tuning.num("dirt", "dug_grip_loss")
@@ -184,7 +196,8 @@ func _substep() -> void:
 	var slip_speed := tread_speed - tractor_v
 	var reference := maxf(maxf(absf(tread_speed), absf(tractor_v)), CRAWL_SPEED)
 	slip = slip_speed / reference
-	var max_force := rear_load * (_grip + _patch * quality) * (1.0 - _dug_loss * dug)
+	var max_force := rear_load * (_grip + _patch * quality) * (1.0 - _dug_loss * dug) \
+			* _pressure_grip(quality)
 	var drive := max_force * _grip_curve(slip)
 	# How quickly the force grows with wheel speed. Used to keep the fast-reacting wheel stable.
 	var stiffness := 2.0 * max_force / (_best_slip * reference) if absf(slip) < _best_slip else 0.0
@@ -226,7 +239,7 @@ func _substep() -> void:
 	# about the tire's contact point.
 	var arm := _cg_a * cos(pitch) - _cg_h * sin(pitch)
 	var torque := chain_force * hitch_height + chain_down * _hitch_b + _mass * acceleration * _cg_h \
-			- _mass * G * arm + front_load * _wheelbase - bar_load * _hitch_b
+			- _mass * G * arm + front_load * _wheelbase - bar_load * BARS_BEHIND
 	pitch_v += torque / _pitch_inertia * DT
 	pitch_v *= 1.0 - 0.6 * DT
 	pitch += pitch_v * DT
@@ -264,6 +277,19 @@ func _grip_curve(s: float) -> float:
 	else:
 		share = lerpf(1.0, _spin_grip, smoothstep(_best_slip, 0.75, a))
 	return share * signf(s)
+
+
+## Soft tires suit dry, loose dirt and harder ones suit damp, firm dirt. The further the
+## pressure is from what this spot wants, the less grip there is.
+func _pressure_grip(quality: float) -> float:
+	var ideal := lerpf(8.0, 14.0, quality * 0.5 + 0.5)
+	var miss := log(_pressure / ideal)
+	return 1.0 - 0.1 * miss * miss
+
+
+## 1 while the tires hold, falling to 0 as they spin freely. For the grip bar.
+func grip_left() -> float:
+	return 1.0 - smoothstep(_best_slip * 0.9, 0.7, slip)
 
 
 ## Force needed to keep the sled sliding at its current position.

@@ -7,12 +7,15 @@ extends Node
 
 signal restart_pressed
 signal camera_pressed
+signal retake_pressed
 
 ## 0 is closed, 1 is wide open.
 var throttle := 0.0
 
 var _open_rate: float
 var _close_rate: float
+## Whether pressing anywhere on the screen counts as gas.
+var screen_is_gas := true
 var _pressing_screen := false
 ## Where the on-screen throttle is being held, or -1 when nobody is touching it.
 var _slider := -1.0
@@ -21,10 +24,6 @@ var _slider := -1.0
 func setup(tuning: Tuning) -> void:
 	_open_rate = 1.0 / tuning.num("controls", "gas_open_seconds")
 	_close_rate = 1.0 / tuning.num("controls", "gas_close_seconds")
-
-
-func reset() -> void:
-	throttle = 0.0
 
 
 ## The on-screen throttle calls this with 0 to 1 while it is held, and -1 when let go.
@@ -53,17 +52,21 @@ func update(delta: float) -> void:
 ## Buttons on screen take their own clicks first, so only presses elsewhere count as gas.
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		_pressing_screen = true
+		_pressing_screen = screen_is_gas
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match event.physical_keycode:
 			KEY_R, KEY_ENTER:
 				restart_pressed.emit()
+			KEY_T:
+				retake_pressed.emit()
 			KEY_C:
 				camera_pressed.emit()
 	elif event is InputEventJoypadButton and event.pressed:
 		match event.button_index:
 			JOY_BUTTON_A, JOY_BUTTON_START:
 				restart_pressed.emit()
+			JOY_BUTTON_X:
+				retake_pressed.emit()
 			JOY_BUTTON_Y:
 				camera_pressed.emit()
 

@@ -5,6 +5,8 @@ extends RefCounted
 const ACCENT := Color(0.96, 0.66, 0.14)
 const GOOD := Color(0.42, 0.75, 0.32)
 const BAD := Color(0.88, 0.27, 0.2)
+## The ghost's teal.
+const GHOST := Color(0.28, 0.91, 0.85)
 const INK := Color(0.97, 0.95, 0.91)
 
 

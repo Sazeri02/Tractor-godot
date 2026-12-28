@@ -10,6 +10,8 @@ var _failures := 0
 func _init() -> void:
 	_replay_matches()
 	_rewind_matches()
+	_retake_works()
+	_setup_matters()
 	_driving_matters()
 	print("All checks passed." if _failures == 0 else "%d checks FAILED." % _failures)
 	quit(1 if _failures > 0 else 0)
@@ -53,6 +55,40 @@ func _rewind_matches() -> void:
 	for i in 600:
 		sim.step(_lever(sim.tick), true)
 	_check(sim.get_state() == first, "going back to a saved moment and driving the same way gives the same result")
+
+
+## Floors it, then checks that the ghost and the mistake finder can be trusted.
+func _retake_works() -> void:
+	var tuning := Tuning.new()
+	var sim := PullSim.new(tuning)
+	var history := RunHistory.new()
+	while sim.phase != PullSim.Phase.DONE:
+		var throttle := RunRecording.quantize(minf(sim.tick / 72.0, 1.0))
+		history.add(sim, throttle, throttle > 0.0)
+		sim.step(throttle, throttle > 0.0)
+	var ghost := PullSim.new(tuning)
+	ghost.set_state(history.snapshot(history.count() / 2))
+	while ghost.phase != PullSim.Phase.DONE:
+		history.replay_step(ghost)
+	_check(ghost.get_state() == sim.get_state(), "a ghost started halfway ends exactly like the original")
+	var finder := MistakeFinder.new(history, tuning, sim.distance_feet())
+	while not finder.done:
+		finder.work(100000)
+	_check(finder.found and finder.possible_feet > sim.distance_feet() + 20.0,
+			"flooring it is seen as a mistake (from %.0f ft, %.0f ft was possible, got %.0f ft)" % [
+			history.feet_at(finder.snapshot_index), finder.possible_feet, sim.distance_feet()])
+
+
+func _setup_matters() -> void:
+	var feet := {}
+	for setup: Array in [[200.0, 12.0], [400.0, 12.0], [200.0, 24.0]]:
+		var tuning := Tuning.new()
+		tuning.override("setup", "front_ballast_lb", setup[0])
+		tuning.override("setup", "tire_pressure_psi", setup[1])
+		feet[setup] = Bots.drive("good", tuning).distance_feet()
+	print("      ", feet)
+	_check(feet[[400.0, 12.0]] < feet[[200.0, 12.0]] - 5.0, "too much front ballast costs distance")
+	_check(feet[[200.0, 24.0]] < feet[[200.0, 12.0]] - 5.0, "tires that are too hard cost distance")
 
 
 func _driving_matters() -> void:

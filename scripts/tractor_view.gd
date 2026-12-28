@@ -12,6 +12,9 @@ const WHEEL_X := 0.85
 ## How far the wheels sink into fully dug dirt.
 const SINK := 0.16
 
+## Set before adding to the scene: a see-through tractor with no dirt or smoke.
+var ghost := false
+
 var _body := Node3D.new()
 var _rear_wheels: Array[Node3D] = []
 var _front_wheels: Array[Node3D] = []
@@ -30,6 +33,8 @@ func _ready() -> void:
 		_front_wheels.append(_build_front_wheel(side))
 		_dirt.append(_build_dirt_spray(side))
 	_build_smoke()
+	if ghost:
+		_make_ghost()
 
 
 func show_sim(sim: PullSim) -> void:
@@ -41,6 +46,8 @@ func show_sim(sim: PullSim) -> void:
 	for wheel in _front_wheels:
 		wheel.rotation.x = -sim.tractor_x / FRONT_RADIUS
 
+	if ghost:
+		return
 	var slip_speed := sim.wheel_speed * REAR_RADIUS - sim.tractor_v
 	var spraying := slip_speed > 0.5 and sim.phase == PullSim.Phase.PULLING
 	for spray in _dirt:
@@ -52,6 +59,25 @@ func show_sim(sim: PullSim) -> void:
 	_smoke.initial_velocity_min = 1.0 + sim.throttle * 3.0
 	_smoke.initial_velocity_max = 1.5 + sim.throttle * 4.0
 	_smoke_material.albedo_color = Color(0.1, 0.1, 0.1, 0.08 + 0.2 * sim.throttle + 0.5 * strain)
+
+
+func _make_ghost() -> void:
+	var teal := Shapes.paint(Color(0.28, 0.91, 0.85, 0.32))
+	teal.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	teal.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for node: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		node.material_override = teal
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for node: CPUParticles3D in find_children("*", "CPUParticles3D", true, false):
+		node.emitting = false
+		node.hide()
+	var tag := Label3D.new()
+	tag.text = "GHOST"
+	tag.modulate = HudStyle.GHOST
+	tag.font_size = 72
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.position.y = 2.9
+	add_child(tag)
 
 
 func _build_body() -> void:

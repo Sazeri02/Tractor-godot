@@ -16,6 +16,7 @@ static func drive(bot: String, tuning: Tuning, verbose := false) -> PullSim:
 	var sim := PullSim.new(tuning)
 	var open_rate := 1.0 / tuning.num("controls", "gas_open_seconds") / PullSim.TICKS_PER_SECOND
 	var close_rate := 1.0 / tuning.num("controls", "gas_close_seconds") / PullSim.TICKS_PER_SECOND
+	var perfect := PerfectDriver.new(tuning)
 	var lever := 0.0
 	var seen: Array[float] = []
 	while sim.phase != PullSim.Phase.DONE and sim.tick < 120 * 90:
@@ -27,7 +28,7 @@ static func drive(bot: String, tuning: Tuning, verbose := false) -> PullSim:
 			"learner": gas = seen[maxi(seen.size() - 42, 0)] < 0.33
 			"good": gas = seen[maxi(seen.size() - 28, 0)] < 0.26
 		if bot == "expert":
-			lever = clampf(lever + clampf((0.19 - sim.slip) * 0.2, -close_rate, open_rate), 0.0, 1.0)
+			lever = perfect.next_throttle(sim)
 		else:
 			lever = clampf(lever + (open_rate if gas else -close_rate), 0.0, 1.0)
 		sim.step(RunRecording.quantize(lever), true)

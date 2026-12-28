@@ -14,6 +14,11 @@ const ENDINGS := {
 ## Wheelspin must stay high this long before the warning shows, so it does not flicker.
 const WARN_AFTER := 0.12
 
+## During a retake, RetakePanel shows the result instead.
+var practice := false
+## The retake is frozen and waiting for the gas.
+var waiting := false
+
 var _distance := HudStyle.label(72)
 var _best := HudStyle.label(20)
 var _progress := ProgressBar.new()
@@ -48,7 +53,9 @@ func show_sim(sim: PullSim, best_feet: float, delta: float) -> void:
 	_throttle.value = sim.throttle
 	_spinning_for = _spinning_for + delta if pulling and sim.slip > _best_slip * 2.0 else 0.0
 	_show_prompt(sim)
-	if sim.phase == PullSim.Phase.DONE and not _result.visible:
+	if practice:
+		_result.hide()
+	elif sim.phase == PullSim.Phase.DONE and not _result.visible:
 		var words: Array = ENDINGS[sim.ending]
 		_result_title.text = words[0]
 		_result_distance.text = "%.1f ft" % sim.distance_feet()
@@ -65,7 +72,10 @@ func show_paused(paused: bool) -> void:
 func _show_prompt(sim: PullSim) -> void:
 	var words := ""
 	var color := HudStyle.INK
-	if sim.phase == PullSim.Phase.READY:
+	if waiting:
+		words = "Hold SPACE or the throttle to carry on"
+		color = HudStyle.ACCENT
+	elif sim.phase == PullSim.Phase.READY:
 		words = "Hold SPACE or the throttle to pull"
 		color = HudStyle.ACCENT
 	elif sim.phase == PullSim.Phase.PULLING:
@@ -124,9 +134,10 @@ func _build() -> void:
 
 	_result.add_theme_stylebox_override("panel", HudStyle.panel(Color(0.1, 0.07, 0.05, 0.88)))
 	root.add_child(_result)
-	_result.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	# Near the top, because the offer of a retake sits below it.
+	_result.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_result.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_result.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_result.offset_top = 134
 	_result.custom_minimum_size.x = 480
 	_result.hide()
 	var words := VBoxContainer.new()

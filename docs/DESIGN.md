@@ -42,6 +42,9 @@ A realistic 3D tractor-pulling simulator in Godot 4.8. Start with an old farm tr
 - Driving is one button: hold for gas, let go to ease off. Thomas found the first version, with a sticky lever and a clutch key, unplayable (2026-12-28). The clutch works itself and the engine cannot stall. Keep it to one button.
 - After a run ends, a fresh press of the gas starts the next one, so a player never needs a second key.
 - `RunRecording` stores the driver's inputs. Feeding them to a new `PullSim` repeats the run exactly. `get_state()` and `set_state()` jump to any moment. Step 2 builds on these.
+- `RunHistory` adds a snapshot every quarter second. `MistakeFinder` lets `PerfectDriver` finish the run from several snapshots. The biggest drop in the distance still possible is the biggest mistake.
+- A retake restores the snapshot just before that mistake, waits for the gas, and carries on beside a ghost: a second `PullSim` replaying the original inputs. Retakes are practice and never count as a best **(guess)**. The retry zone runs from the retake's start to where the ghost stopped **(guess)**.
+- Front ballast and tire pressure are in `[setup]` in `tuning.cfg`. The garage menu will set them with `Tuning.override`.
 - `TractorView`, `SledView` and `TrackView` only draw the `PullSim` they are given. A ghost can be a second pair of views on a second `PullSim`.
 - Any change to `PullSim` or `tuning.cfg` changes how old recordings play back, so saved recordings will need a version number.
 
