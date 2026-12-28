@@ -28,6 +28,8 @@ var _dirt: Array[CPUParticles3D] = []
 var _smoke: CPUParticles3D
 var _numbers: Array[Label3D] = []
 var _dust: CPUParticles3D
+var _slams: Array[CPUParticles3D] = []
+var _last_hits := Vector2.ZERO
 var _clock := 0.0
 
 
@@ -46,6 +48,9 @@ func _ready() -> void:
 		_dirt.append(_build_dirt_spray(side))
 	_build_smoke()
 	_build_dust()
+	# Behind for the wheelie bars, in front for the nose.
+	for z: float in [1.0, -WHEELBASE]:
+		_slams.append(_build_slam(z))
 	if ghost:
 		set_ghost()
 
@@ -77,6 +82,8 @@ func set_ghost() -> void:
 	for spray in _dirt:
 		spray.visible = false
 	_dust.visible = false
+	for slam in _slams:
+		slam.visible = false
 	_smoke.visible = false
 	var tag := Label3D.new()
 	tag.text = "GHOST"
@@ -112,6 +119,13 @@ func show_sim(sim: PullSim) -> void:
 		spray.initial_velocity_min = 1.0 + slip_speed * 0.5
 		spray.initial_velocity_max = 2.0 + slip_speed * 1.1
 		spray.scale_amount_max = 1.5 + clampf(slip_speed * 0.25, 0.0, 1.4)
+	var hits := Vector2(Feel.number(sim, "bar_hit"), Feel.number(sim, "nose_hit"))
+	for i in 2:
+		if hits[i] > _last_hits[i] + 0.15:
+			_slams[i].scale_amount_max = 1.0 + hits[i] * 1.6
+			_slams[i].initial_velocity_max = 2.0 + hits[i] * 4.0
+			_slams[i].restart()
+	_last_hits = hits
 	_dust.emitting = sim.phase == PullSim.Phase.PULLING and (spraying or sim.tractor_v > 0.6)
 	_dust.scale_amount_max = 1.0 + clampf(slip_speed * 0.3, 0.0, 1.5)
 	_smoke.emitting = sim.phase != PullSim.Phase.DONE
@@ -145,6 +159,42 @@ func _build_dirt_spray(side: float) -> CPUParticles3D:
 	spray.emitting = false
 	add_child(spray)
 	return spray
+
+
+## A one-off ring of dust, bigger than the trail so it reads from behind.
+func _build_slam(z: float) -> CPUParticles3D:
+	var slam := CPUParticles3D.new()
+	var material := StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo = true
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var puff := SphereMesh.new()
+	puff.radius = 0.24
+	puff.height = 0.4
+	puff.radial_segments = 7
+	puff.rings = 4
+	puff.material = material
+	slam.mesh = puff
+	slam.position = Vector3(0, 0.15, z)
+	slam.emitting = false
+	slam.one_shot = true
+	slam.explosiveness = 0.95
+	slam.amount = 28
+	slam.lifetime = 0.8
+	slam.local_coords = false
+	slam.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	slam.emission_box_extents = Vector3(1.1, 0.05, 0.2)
+	slam.direction = Vector3.UP
+	slam.spread = 80.0
+	slam.gravity = Vector3(0, -2.0, 0)
+	slam.initial_velocity_min = 1.0
+	var fade := Gradient.new()
+	fade.set_color(0, Color(0.82, 0.56, 0.38, 0.75))
+	fade.set_color(1, Color(0.85, 0.62, 0.45, 0.0))
+	slam.color_ramp = fade
+	slam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(slam)
+	return slam
 
 
 ## A low cloud of clay dust thrown up behind the rear wheels.
