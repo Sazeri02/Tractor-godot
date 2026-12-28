@@ -20,6 +20,10 @@ var number := 17
 var with_driver := true
 ## Which lane it drives in, in metres right of the middle.
 var lane := 0.0
+## Where in the dug dirt the wheels run, for a tractor that can steer.
+var steered := 0.0
+## Turn off before adding to the scene for a tractor that can tip right over.
+var with_bars := true
 ## Set before adding to the scene to paint this one tractor differently from the player's.
 var other_paint := Color.TRANSPARENT
 ## Set before adding to the scene to draw the see-through ghost of an earlier try.
@@ -51,7 +55,8 @@ func _ready() -> void:
 				Vector3(side * FRONT_WHEEL_X, FRONT_RADIUS - REAR_RADIUS, -WHEELBASE)))
 		_numbers.append(Art.label(_body, str(number), Vector3(side * 0.39, 0.66, -1.85), side * PI / 2.0, 0.26))
 		_dirt.append(_build_dirt_spray(side))
-	_build_bars()
+	if with_bars:
+		_build_bars()
 	_build_smoke()
 	_build_dust()
 	# Behind for the wheelie bars, in front for the nose.
@@ -127,8 +132,14 @@ func set_ghost() -> void:
 	_body.add_child(tag)
 
 
+## Where to bolt on parts that tip with the tractor. The middle is the rear axle.
+func body() -> Node3D:
+	return _body
+
+
 func show_sim(sim: PullSim) -> void:
-	var dug := sim.track.dug_at(sim.tractor_x, -WHEEL_X) + sim.track.dug_at(sim.tractor_x, WHEEL_X)
+	var dug := sim.track.dug_at(sim.tractor_x, steered - WHEEL_X) \
+			+ sim.track.dug_at(sim.tractor_x, steered + WHEEL_X)
 	var ground := sim.track.height_at(sim.tractor_x)
 	position = Vector3(lane, ground - SINK * dug / 2.0, -sim.tractor_x)
 	# With the nose down the front wheels follow the ground.

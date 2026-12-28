@@ -5,7 +5,18 @@ Read this before changing code. It is the shared brief for every thread. Items m
 ## Pitch
 A realistic 3D tractor-pulling simulator in Godot 4.8. Start with an old farm tractor. Customize it, upgrade the engine, set tire pressure and weight distribution, then pull weighted sleds from county fairs up to national championships. Skill is throttle control, wheelspin, traction and changing dirt.
 
-## The core: one balancing act
+## Now: three trial versions of the pull
+On 2026-12-28 Thomas kept the tractor-pulling idea but called the balancing pull "way too boring". Instead of a sixth guess, the game now opens on three rough versions of the same pull, to choose a direction from. The chosen one gets the full build; the other two and this section then go away. The balancing game below is untouched and still starts from `scenes/game.tscn`.
+
+All three share the same keys (gas and steer), the same track with bales down both sides, and `ArcadeSim`, a simple arcade motion that keeps `PullSim`'s names so the same tractor, sled and sounds show it.
+
+1. **Monster power** (`MonsterSim`). Five pulls, a bigger engine after each, whatever happened: farm motor, V8, twin V8, four V8s, two jets. Gas lifts the nose; past the tipping point the tractor goes over backwards. Nose down steers around things, nose up crushes cars for a bonus. Champion's total: 1,100 ft.
+2. **Side by side** (`FightSim`). A race to 300 ft. A hit on the other's back wheel spins it, so whoever is just behind has the better weapon. The rival swings away before it charges, which is the warning. The pale packed strip pulls harder, changes sides and only fits one. Three rivals, each harder.
+3. **Risk it all** (`RiskSim`). Pay per foot keeps growing and so does engine heat. Money bags are worth a share of the pot and make the sled heavier; water, on the other side, cools. Let go until the sled stops to keep the money. The engine blows somewhere near 100, never at the same point, and bangs a little before. 300 ft doubles the pot. Three pulls against $15,000.
+
+`tests/test_versions.gd` checks the rules and `tests/version_bots.gd` prints how far each way of playing gets. Things to keep true: full gas alone must fail in all three, and the lead in version 2 should change about three or four times a race.
+
+## The core of the full game so far: one balancing act
 Thomas found the earlier versions unplayable, then boring, then "not fun for more than 5 seconds" (2026-12-28). They were several small systems beside each other: timing bars, streaks, boosts, steering. All of that is gone. There is now one thing to do, and it never stops.
 
 - **One control: gas.** Holding it lifts the nose, letting go drops it.

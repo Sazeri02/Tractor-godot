@@ -12,6 +12,8 @@ const LINK := 0.17
 
 ## Which lane it is in, in metres right of the middle.
 var lane := 0.0
+## How far to the side of the sled the tractor is, for a tractor that can steer.
+var tractor_aside := 0.0
 
 var _box: Node3D
 var _wheels: Array[Node3D] = []
@@ -44,7 +46,7 @@ func _lay_chain(sim: PullSim) -> void:
 	var pitch := sim.pitch
 	var on_tractor := Vector3(0, TractorView.REAR_RADIUS, 0) + TractorView.HITCH.rotated(Vector3.RIGHT, pitch)
 	var ground := sim.track.height_at(sim.tractor_x) - sim.squat
-	var hook := transform.affine_inverse() * (Vector3(lane, ground, -sim.tractor_x) + on_tractor)
+	var hook := transform.affine_inverse() * (Vector3(lane + tractor_aside, ground, -sim.tractor_x) + on_tractor)
 	var sag := 0.02 if sim.chain_force > 0.0 else 0.22
 	var span := HITCH.distance_to(hook)
 	var count := clampi(ceili(span / LINK), 2, _links.size())

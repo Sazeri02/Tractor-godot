@@ -84,6 +84,13 @@ func _place_patches(rng: RandomNumberGenerator, tuning: Tuning) -> void:
 			quality[row * COLUMNS + column] = clampf(now + noise.get_noise_2d(x, column * COLUMN_WIDTH) * 0.15, -1.0, 1.0)
 
 
+## Takes the ridges and holes away and packs the dirt evenly.
+func flatten() -> void:
+	bumps.clear()
+	_heights.fill(0.0)
+	quality.fill(0.2)
+
+
 ## How high the ground is, in metres.
 func height_at(x: float) -> float:
 	var at := clampf((x - START) / FINE, 0.0, _heights.size() - 2.0)
