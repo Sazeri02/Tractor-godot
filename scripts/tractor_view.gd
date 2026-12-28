@@ -5,13 +5,13 @@ extends Node3D
 ##
 ## The node sits on the ground under the rear axle. Forward is -z.
 
-const REAR_RADIUS := 0.8
-const FRONT_RADIUS := 0.38
-const WHEELBASE := 2.4
-const WHEEL_X := 0.85
-const FRONT_WHEEL_X := 0.68
+const REAR_RADIUS := 0.86
+const FRONT_RADIUS := 0.566
+const WHEELBASE := 2.26
+const WHEEL_X := 0.94
+const FRONT_WHEEL_X := 0.955
 ## Where the chain hooks on, measured from the rear axle.
-const HITCH := Vector3(0, -0.22, 0.86)
+const HITCH := Vector3(0, -0.3, 0.75)
 ## How far the wheels sink into fully dug dirt.
 const SINK := 0.16
 
@@ -42,12 +42,13 @@ func _ready() -> void:
 	add_child(_body)
 	Art.place(_body, "TractorBody")
 	if with_driver:
-		Art.place(_body, "Driver")
+		Art.place(_body, "Driver", Vector3(0, -0.15, -0.4))
 	for side: float in [-1.0, 1.0]:
-		_rear_wheels.append(Art.place(_body, "RearWheel", Vector3(side * WHEEL_X, 0, 0)))
-		_front_wheels.append(Art.place(_body, "FrontWheel",
+		var end := "L" if side < 0.0 else "R"
+		_rear_wheels.append(Art.place(_body, "RearWheel" + end, Vector3(side * WHEEL_X, 0, 0)))
+		_front_wheels.append(Art.place(_body, "FrontWheel" + end,
 				Vector3(side * FRONT_WHEEL_X, FRONT_RADIUS - REAR_RADIUS, -WHEELBASE)))
-		_numbers.append(Art.label(_body, str(number), Vector3(side * 0.392, 0.72, -1.62), side * PI / 2.0, 0.3))
+		_numbers.append(Art.label(_body, str(number), Vector3(side * 0.39, 0.66, -1.85), side * PI / 2.0, 0.26))
 		_dirt.append(_build_dirt_spray(side))
 	_build_smoke()
 	_build_dust()
@@ -275,7 +276,7 @@ func _build_smoke() -> void:
 	puff.rings = 4
 	puff.material = material
 	_smoke.mesh = puff
-	_smoke.position = Vector3(0.12, 2.08, -1.42)
+	_smoke.position = Vector3(0.38, 1.7, -1.62)
 	_smoke.amount = 30
 	_smoke.lifetime = 1.3
 	_smoke.local_coords = false

@@ -4,6 +4,9 @@ extends RefCounted
 
 const SCENE := "res://assets/models/art.glb"
 const PAINT := preload("res://shaders/paint.gdshader")
+## Textured models reworked from Sketchfab (tools/art/import_models.py).
+const TRACTOR := "res://assets/models/tractor.glb"
+const SKIN := preload("res://shaders/skin.gdshader")
 
 ## Material name -> [colour, wear 0..1, extras]. Names are set in build_art.py.
 const LOOKS := {
@@ -70,6 +73,7 @@ const LOOKS := {
 
 static var _meshes := {}
 static var _materials := {}
+static var _skins := {}
 
 
 static func material(name: String) -> ShaderMaterial:
@@ -91,18 +95,37 @@ static func material(name: String) -> ShaderMaterial:
 static func set_paint(color: Color) -> void:
 	material("red").set_shader_parameter("color", color)
 	material("red_dark").set_shader_parameter("color", color.darkened(0.3))
+	_load()
+	for skin: ShaderMaterial in _skins.values():
+		skin.set_shader_parameter("paint", color)
 
 
 static func mesh(name: String) -> Mesh:
-	if _meshes.is_empty():
-		var root: Node = (load(SCENE) as PackedScene).instantiate()
+	_load()
+	return _meshes[name]
+
+
+static func _load() -> void:
+	if not _meshes.is_empty():
+		return
+	for path: String in [SCENE, TRACTOR]:
+		var root: Node = (load(path) as PackedScene).instantiate()
 		for node: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
 			var found: Mesh = node.mesh
 			for i in found.get_surface_count():
-				found.surface_set_material(i, material(found.surface_get_material(i).resource_name))
+				var from := found.surface_get_material(i)
+				found.surface_set_material(i, material(from.resource_name) if path == SCENE else _skin(from))
 			_meshes[String(node.name)] = found
 		root.free()
-	return _meshes[name]
+
+
+static func _skin(from: BaseMaterial3D) -> ShaderMaterial:
+	if not _skins.has(from.resource_name):
+		var made := ShaderMaterial.new()
+		made.shader = SKIN
+		made.set_shader_parameter("map", from.albedo_texture)
+		_skins[from.resource_name] = made
+	return _skins[from.resource_name]
 
 
 static func place(parent: Node3D, name: String, at := Vector3.ZERO, turn := 0.0, size := 1.0,
