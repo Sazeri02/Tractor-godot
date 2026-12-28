@@ -1,6 +1,6 @@
 class_name TrackThings
 extends Node3D
-## Draws what stands on the track in the trial versions, and throws it about when it is hit.
+## Draws what stands on the track in a run, and throws it about when it is hit.
 
 const STRAW := Color("d9b04a")
 const EDGE := 6.1
@@ -8,17 +8,24 @@ const EDGE := 6.1
 ## Pieces in the air: {node, speed, spin}.
 var _flying: Array[Dictionary] = []
 var _placed := Node3D.new()
+## The rival's mark: a banner across the track.
+var _mark := Node3D.new()
+var _mark_words := Label3D.new()
+var _cloth: StandardMaterial3D
+## Things the rival threw, on their way: {node, from, to, left}.
+var _coming: Array[Dictionary] = []
 
 
 func _ready() -> void:
 	add_child(_placed)
+	_build_mark()
 	# Bales down both sides show how wide the track is.
 	var spots: Array[Transform3D] = []
 	var many := MultiMesh.new()
 	many.transform_format = MultiMesh.TRANSFORM_3D
 	many.mesh = _bale_mesh()
 	var x := -4.0
-	while x < 118.0:
+	while x < 285.0:
 		for side: float in [-1.0, 1.0]:
 			spots.append(Transform3D(Basis(Vector3.UP, PI / 2.0 + randf_range(-0.06, 0.06)), Vector3(side * EDGE, 0.3, -x)))
 		x += 1.75
@@ -31,71 +38,96 @@ func _ready() -> void:
 	add_child(row)
 
 
-func use(sim: ArcadeSim) -> void:
+func use(sim: RunSim) -> void:
 	_flying.clear()
+	_coming.clear()
 	for old in _placed.get_children():
 		old.queue_free()
-	if sim is FightSim:
-		for strip: Dictionary in (sim as FightSim).strips:
-			_strip(strip)
 	for item in sim.items:
-		var node := Node3D.new()
-		node.position = Vector3(item.lane, 0, -item.x)
-		_placed.add_child(node)
-		item.node = node
-		match item.kind:
-			"bales":
-				for spot: Vector3 in [Vector3(-0.66, 0.3, 0), Vector3(0.66, 0.3, 0), Vector3(0, 0.88, 0)]:
-					_bale(node, spot)
-			"wall":
-				for row in 3:
-					for i in 7:
-						_bale(node, Vector3((i - 3) * 1.55 + (0.4 if row == 1 else 0.0), 0.3 + row * 0.58, 0))
-			"car":
-				_car(node, item.x)
-			"cash", "jackpot":
-				_sack(node, item.kind == "jackpot")
-			"water":
-				Shapes.post(node, 0.45, 1.1, Vector3(0, 0.55, 0), Shapes.paint(Color("1f7fd6"), 0.5))
-				for y: float in [0.3, 0.8]:
-					Shapes.post(node, 0.48, 0.07, Vector3(0, y, 0), Art.material("metal"))
-				_sign(node, "WATER", Color("8fd4ff"), 1.75, 0.0034)
-			"mud":
-				_mud(node)
+		_build(item)
+	show_mark(sim)
+
+
+## Puts the banner where the mark is now, green once it is passed.
+func show_mark(sim: RunSim) -> void:
+	_mark.position.z = -sim.mark_x() - 1.0
+	_mark_words.text = "SAFE" if sim.past_mark else "%d FT" % roundi(sim.mark)
+	_cloth.albedo_color = Color("2f9a3f") if sim.past_mark else Color("c4271c")
+
+
+## Something the rival threw: it flies in from the rival and lands on its spot.
+func add_thrown(item: Dictionary, from: Vector3) -> void:
+	_build(item)
+	_coming.append({"node": item.node, "from": from + Vector3(0, 1.2, 0), "to": item.node.position, "left": 0.55})
+	item.node.position = from
+
+
+func _build(item: Dictionary) -> void:
+	var node := Node3D.new()
+	node.position = Vector3(item.lane, 0, -item.x)
+	_placed.add_child(node)
+	item.node = node
+	match item.kind:
+		"bales":
+			for spot: Vector3 in [Vector3(-0.66, 0.3, 0), Vector3(0.66, 0.3, 0), Vector3(0, 0.88, 0)]:
+				_bale(node, spot)
+		"car":
+			_car(node, item.x)
+		"cash", "jackpot":
+			_sack(node, item.kind == "jackpot")
+		"water":
+			Shapes.post(node, 0.45, 1.1, Vector3(0, 0.55, 0), Shapes.paint(Color("1f7fd6"), 0.5))
+			for y: float in [0.3, 0.8]:
+				Shapes.post(node, 0.48, 0.07, Vector3(0, y, 0), Art.material("metal"))
+			_sign(node, "WATER", Color("8fd4ff"), 1.75, 0.0034)
+		"mud":
+			_mud(node)
+		"bolts":
+			_junk(node)
 
 
 ## Reacts to one hit. Speed is how fast the tractor was going.
-func hit(event: Dictionary, speed: float) -> void:
+func hit(event: Dictionary, speed: float, fx: Fx) -> void:
 	var item: Dictionary = event.item
 	var node: Node3D = item.node
+	var at := node.position + Vector3(0, 0.8, 0)
 	match event.what:
 		"crush":
 			node.scale = Vector3(1.15, 0.3, 1.1)
-			Burst.throw(self, node.position + Vector3(0, 0.6, 0), Color("ffd27a"), 26, 0.12, 7.0, 0.6, 12.0)
-			Burst.throw(self, node.position, Color(0.7, 0.5, 0.36, 0.7), 24, 1.0, 3.0)
+			fx.crush(at)
 		"crash":
 			_fling(node, Vector3(randf_range(-4, 4), 3.5, -speed - 5.0))
-			Burst.throw(self, node.position + Vector3(0, 0.6, 0), Color("ffd27a"), 18, 0.12, 6.0, 0.5, 12.0)
-		"bales", "wall":
+			fx.ram(at, 0.7)
+		"bales":
 			for bale: Node3D in node.get_children():
 				_fling(bale, Vector3(randf_range(-4, 4), randf_range(3, 7), -speed * randf_range(0.7, 1.3) - 2.0))
-			Burst.throw(self, node.position + Vector3(0, 0.7, 0), Color(STRAW, 0.9), 50, 0.3, 6.0, 1.0, 3.0)
+			Puffs.burst(self, at, 0.3, 40, 6.0, 0.9, Puffs.ramp([Color(STRAW, 0.95), Color(STRAW, 0.8), Color(STRAW, 0.0)]))
+		"bolts":
+			for piece: Node3D in node.get_children():
+				_fling(piece, Vector3(randf_range(-5, 5), randf_range(3, 7), -speed))
 		"cash":
 			node.hide()
-			Burst.throw(self, node.position + Vector3(0, 1, 0), Color("6fcf5a"), 26, 0.28, 6.0, 1.0, 5.0)
+			Puffs.burst(self, at, 0.25, 20, 6.0, 0.8, Puffs.ramp([Color("9dff7a"), Color("6fcf5a"), Color(0.4, 0.8, 0.35, 0)]))
+		"stolen":
+			_fling(node, Vector3(randf_range(-2, 2), 6.0, -speed - 3.0))
 		"water":
 			node.hide()
-			Burst.throw(self, node.position + Vector3(0, 0.8, 0), Color(0.75, 0.9, 1.0, 0.9), 50, 0.5, 6.0, 0.9, 6.0)
+			Puffs.burst(self, at, 0.5, 40, 6.0, 0.8, Puffs.ramp([Color(0.8, 0.93, 1.0, 0.9), Color(0.7, 0.88, 1.0, 0.7), Color(0.7, 0.9, 1.0, 0)]), 6.0)
 		"mud":
-			Burst.throw(self, node.position + Vector3(0, 0.3, 0), Color("3a2116"), 40, 0.35, 6.0, 0.9, 9.0)
-
-
-func toss(node: Node3D, speed: Vector3) -> void:
-	_fling(node, speed)
+			Puffs.burst(self, node.position + Vector3(0, 0.3, 0), 0.35, 34, 6.0, 0.8, Puffs.ramp([Color("3a2116"), Color("3a2116"), Color(0.23, 0.13, 0.09, 0)]), 9.0)
 
 
 func _fling(node: Node3D, speed: Vector3) -> void:
 	_flying.append({"node": node, "speed": speed, "spin": Vector3(randf_range(-7, 7), randf_range(-4, 4), randf_range(-7, 7))})
+
+
+## Keeps every piece where the sim says it is, for bags that a magnet pulls in.
+func follow(sim: RunSim) -> void:
+	if sim.stats.magnet <= 0.0:
+		return
+	for item in sim.items:
+		if not item.gone and item.kind in ["cash", "jackpot"]:
+			(item.node as Node3D).position.x = item.lane
 
 
 func _process(delta: float) -> void:
@@ -111,6 +143,37 @@ func _process(delta: float) -> void:
 			piece.speed *= Vector3(0.6, -0.35, 0.6)
 			piece.spin *= 0.5
 	_flying = _flying.filter(func(p: Dictionary) -> bool: return is_instance_valid(p.node) and p.speed.length() > 0.4)
+	for thing in _coming:
+		if not is_instance_valid(thing.node):
+			continue
+		thing.left -= delta
+		var t := clampf(1.0 - thing.left / 0.55, 0.0, 1.0)
+		(thing.node as Node3D).position = (thing.from as Vector3).lerp(thing.to, t) + Vector3(0, sin(t * PI) * 2.6, 0)
+	_coming = _coming.filter(func(p: Dictionary) -> bool: return p.left > 0.0)
+
+
+func _build_mark() -> void:
+	add_child(_mark)
+	_cloth = Shapes.paint(Color("c4271c"), 0.9)
+	for side: float in [-1.0, 1.0]:
+		Shapes.post(_mark, 0.11, 5.4, Vector3(side * 5.5, 2.7, 0), Art.material("metal"))
+	Shapes.box(_mark, Vector3(11.0, 1.15, 0.08), Vector3(0, 4.75, 0), _cloth)
+	Shapes.box(_mark, Vector3(11.0, 0.02, 0.35), Vector3(0, 0.012, 0), Shapes.paint(Color("fff6e2"), 1.0))
+	_mark_words.font = HudStyle.font()
+	_mark_words.font_size = 150
+	_mark_words.pixel_size = 0.0068
+	_mark_words.outline_size = 24
+	_mark_words.outline_modulate = Color(0.1, 0.04, 0.03)
+	_mark_words.position = Vector3(0, 4.75, 0.07)
+	_mark.add_child(_mark_words)
+
+
+## A heap of bolts, a gear and a bent pipe.
+func _junk(parent: Node3D) -> void:
+	var rust := Shapes.paint(Color("8a4a24"), 0.9)
+	Shapes.wheel(parent, 0.42, 0.16, Vector3(0, 0.3, 0), rust).rotation = Vector3(0.4, 0.5, 1.2)
+	Shapes.box(parent, Vector3(0.9, 0.22, 0.3), Vector3(0.2, 0.25, 0.3), Art.material("iron")).rotation.y = 0.7
+	Shapes.post(parent, 0.09, 1.1, Vector3(-0.3, 0.4, 0.1), Art.material("steel")).rotation.z = 1.0
 
 
 static var _bales: BoxMesh
@@ -211,21 +274,3 @@ func _mud(parent: Node3D) -> void:
 		var around := TAU * i / 10.0
 		var clod := Art.place(parent, "Clod", Vector3(cos(around) * 1.75, 0.05, sin(around) * 2.35), around, randf_range(2.0, 3.2))
 		clod.material_override = Shapes.paint(Color("4a2a1b"), 0.9)
-
-
-## The packed strip that pulls harder, with white edges.
-func _strip(strip: Dictionary) -> void:
-	var length: float = strip.to - strip.from
-	var middle := Vector3(strip.lane, 0.011, -(strip.from + strip.to) / 2.0)
-	var packed := Shapes.paint(Color("e2b184"), 1.0)
-	Shapes.box(_placed, Vector3(FightSim.STRIP_HALF * 2.0, 0.012, length), middle, packed)
-	var chalk := Shapes.paint(Color("fff6e2"), 1.0)
-	for side: float in [-1.0, 1.0]:
-		Shapes.box(_placed, Vector3(0.12, 0.016, length), middle + Vector3(side * FightSim.STRIP_HALF, 0, 0), chalk)
-	# Arrows on the ground point along the fast dirt.
-	var z: float = strip.from + 1.5
-	while z < strip.to - 0.5:
-		for side: float in [-1.0, 1.0]:
-			var leg := Shapes.box(_placed, Vector3(0.2, 0.018, 1.0), Vector3(strip.lane + side * 0.32, 0.012, -z), chalk)
-			leg.rotation.y = side * 0.7
-		z += 3.0

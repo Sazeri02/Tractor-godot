@@ -42,6 +42,8 @@ var boost := 0.0
 var mark := 100.0
 var past_mark := false
 var pot := 0.0
+## What was in the pot when it was lost.
+var lost_pot := 0.0
 var heat := 12.0
 ## Where the engine really blows this time. The player only gets to hear it coming.
 var limit := 100.0
@@ -323,6 +325,7 @@ func _ended() -> void:
 		ending = Ending.FULL_PULL
 		tell("kept")
 	else:
+		lost_pot = pot
 		pot = 0.0
 		tell("lost")
 
