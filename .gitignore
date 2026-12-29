@@ -1,0 +1,27 @@
+# Godot 4+ specific ignores
+.godot/
+*.translation
+
+# Mono-specific ignores
+.mono/
+data_*/
+mono_crash.*.json
+
+# Editor and OS files
+.DS_Store
+Thumbs.db
+*.tmp
+*.import.bak
+
+# Export output
+/build/
+*.exe
+*.pck
+*.apk
+*.x86_64
+*.dmg
+
+# Local secrets and API keys (never commit)
+.env
+*.key
+secrets.*
