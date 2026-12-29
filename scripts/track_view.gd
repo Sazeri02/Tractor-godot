@@ -26,6 +26,8 @@ var _last_row := 0
 var _rows := 500
 var _dusk_only: Array[Node3D] = []
 var _clouds := Node3D.new()
+## What the tyres have left behind.
+var ruts: Ruts
 var _bumps := Node3D.new()
 # A fixed seed keeps the scenery the same every time. It never touches the physics.
 var _rng := RandomNumberGenerator.new()
@@ -80,6 +82,11 @@ func _build_grass(dirt: Rect2) -> void:
 
 ## Call once when a run starts, and after every jump to another moment.
 func use_track(track: Track) -> void:
+	if not ruts:
+		ruts = Ruts.new(_material)
+		add_child(ruts)
+	ruts.clear()
+	_heights_from = track
 	_rows = track.rows
 	_last_row = 0
 	_cells.resize(_rows * Track.COLUMNS * 2)
@@ -172,8 +179,25 @@ func _bump_mesh(bump: Vector3) -> ArrayMesh:
 	return tool.commit()
 
 
+## The pull the rival already made, in their own lane.
+func show_rival_ruts(lane: float, feet: float) -> void:
+	ruts.lay_past(lane, feet / PullSim.FEET, _heights_from)
+
+
+var _heights_from: Track
+
+
 ## Only the rows the tractor has touched since the last frame can have changed.
 func show_sim(sim: PullSim) -> void:
+	if sim.phase == PullSim.Phase.PULLING:
+		var left: Variant = sim.get("sink_left")
+		var right: Variant = sim.get("sink_right")
+		# Without sinking of its own, a sim still leaves marks as deep as it has dug.
+		var across: Variant = sim.get("lane")
+		var lane: float = across if across != null else 0.0
+		var dug := sim.track.dug_at(sim.tractor_x, lane)
+		ruts.lay(sim.tractor_x, lane, float(left) if left != null else dug * 0.16,
+				float(right) if right != null else dug * 0.16, sim.track.height_at(sim.tractor_x))
 	var row := sim.track.row_at(sim.tractor_x)
 	for r in range(maxi(mini(_last_row, row) - 1, 0), row + 2):
 		for i in range(r * Track.COLUMNS, (r + 1) * Track.COLUMNS):

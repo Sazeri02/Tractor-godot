@@ -53,6 +53,10 @@ def split_sides(obj):
     return halves
 
 
+# The picture's tractor has an open roll cage, not a roof.
+for o in [o for o in meshes if o.name.startswith(("roof_", "roofbeams"))]:
+    meshes.remove(o)
+    bpy.data.objects.remove(o)
 rear = next(o for o in meshes if o.name.startswith("backTire"))
 front = next(o for o in meshes if o.name.startswith("frontTire"))
 body = [o for o in meshes if o not in (rear, front)]
@@ -69,6 +73,41 @@ for o in body:
 bpy.context.view_layer.objects.active = body[0]
 bpy.ops.object.join()
 bpy.context.view_layer.objects.active.name = "TractorBody"
+
+
+def roll_cage():
+    """Black tubes over the seat. Coordinates are metres from the rear axle: x, forward, up."""
+    paint = bpy.data.materials.new("cage")
+    paint.use_nodes = True
+    image = bpy.data.images.new("cage", 4, 4)
+    image.pixels = [0.07, 0.07, 0.08, 1.0] * 16
+    image.pack()
+    node = paint.node_tree.nodes.new("ShaderNodeTexImage")
+    node.image = image
+    paint.node_tree.links.new(node.outputs["Color"], paint.node_tree.nodes["Principled BSDF"].inputs["Base Color"])
+    tubes = []
+    for x in (-0.5, 0.5):
+        tubes += [((x * 1.1, -0.22, 0.62), (x * 0.92, -0.2, 1.92)), ((x * 0.92, -0.2, 1.92), (x * 0.92, 0.5, 1.92)),
+                  ((x * 0.92, 0.5, 1.92), (x, 1.02, 0.9))]
+    for forward, up in ((-0.2, 1.92), (0.5, 1.92), (-0.21, 1.35)):
+        tubes.append(((-0.46, forward, up), (0.46, forward, up)))
+    body = bpy.data.objects["TractorBody"]
+    made = [body]
+    for a, b in tubes:
+        a, b = Vector(a), Vector(b)
+        bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=0.05, depth=(b - a).length + 0.05,
+                                            location=(a + b) / 2, rotation=(b - a).to_track_quat("Z", "Y").to_euler())
+        tube = bpy.context.object
+        tube.data.materials.append(paint)
+        made.append(tube)
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in made:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = body
+    bpy.ops.object.join()
+
+
+roll_cage()
 
 for name, wheel in wheels.items():
     hub, size = centre([wheel])

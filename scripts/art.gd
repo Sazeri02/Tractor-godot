@@ -6,6 +6,8 @@ const SCENE := "res://assets/models/art.glb"
 const PAINT := preload("res://shaders/paint.gdshader")
 ## Textured models reworked from Sketchfab (tools/art/import_models.py).
 const TRACTOR := "res://assets/models/tractor.glb"
+## The driver, crowd and flagman (tools/art/build_people.py).
+const PEOPLE := "res://assets/models/people.glb"
 const SKIN := preload("res://shaders/skin.gdshader")
 
 ## Material name -> [colour, wear 0..1, extras]. Names are set in build_art.py.
@@ -108,13 +110,13 @@ static func mesh(name: String) -> Mesh:
 static func _load() -> void:
 	if not _meshes.is_empty():
 		return
-	for path: String in [SCENE, TRACTOR]:
+	for path: String in [SCENE, PEOPLE, TRACTOR]:
 		var root: Node = (load(path) as PackedScene).instantiate()
 		for node: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
 			var found: Mesh = node.mesh
 			for i in found.get_surface_count():
 				var from := found.surface_get_material(i)
-				found.surface_set_material(i, material(from.resource_name) if path == SCENE else _skin(from))
+				found.surface_set_material(i, _skin(from) if path == TRACTOR else material(from.resource_name))
 			_meshes[String(node.name)] = found
 		root.free()
 

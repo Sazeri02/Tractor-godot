@@ -9,6 +9,7 @@ const REAR_RADIUS := 0.86
 const FRONT_RADIUS := 0.566
 const WHEELBASE := 2.26
 const WHEEL_X := 0.94
+const RIM := Color("d9cba6")
 const FRONT_WHEEL_X := 0.955
 ## Where the chain hooks on, measured from the rear axle.
 const HITCH := Vector3(0, -0.3, 0.75)
@@ -47,7 +48,7 @@ func _ready() -> void:
 	add_child(_body)
 	Art.place(_body, "TractorBody")
 	if with_driver:
-		Art.place(_body, "Driver", Vector3(0, -0.15, -0.4))
+		Art.place(_body, "Driver")
 	for side: float in [-1.0, 1.0]:
 		var end := "L" if side < 0.0 else "R"
 		_rear_wheels.append(Art.place(_body, "RearWheel" + end, Vector3(side * WHEEL_X, 0, 0)))
@@ -62,6 +63,20 @@ func _ready() -> void:
 	# Behind for the wheelie bars, in front for the nose.
 	for z: float in [1.0, -WHEELBASE]:
 		_slams.append(_build_slam(z))
+	# Cream rims. Each tyre gets its own paint, so each can squash on its own.
+	for wheel: MeshInstance3D in _rear_wheels + _front_wheels:
+		for i in wheel.mesh.get_surface_count():
+			var from := wheel.mesh.surface_get_material(i) as ShaderMaterial
+			if from and from.shader == Art.SKIN:
+				var own: ShaderMaterial = from.duplicate()
+				own.set_shader_parameter("paint", RIM)
+				wheel.set_surface_override_material(i, own)
+	# Cream number plates, and iron weights hung on the nose.
+	var plate := Shapes.paint(Color("e9dcbb"), 0.7)
+	var iron := Shapes.paint(Color("55565c"), 0.5)
+	for side: float in [-1.0, 1.0]:
+		Shapes.box(_body, Vector3(0.02, 0.34, 0.42), Vector3(side * 0.375, 0.66, -1.85), plate)
+		Shapes.box(_body, Vector3(0.2, 0.36, 0.22), Vector3(side * 0.12, -0.02, -2.98), iron)
 	if ghost:
 		set_ghost()
 	elif other_paint.a > 0.0:
@@ -120,6 +135,9 @@ func _repaint() -> void:
 		painted.set_shader_parameter("color", swaps[material])
 		swaps[material] = painted
 	for node: MeshInstance3D in _body.find_children("*", "MeshInstance3D", true, false):
+		# The rims stay cream.
+		if node in _rear_wheels or node in _front_wheels:
+			continue
 		for i in node.mesh.get_surface_count():
 			var from := node.mesh.surface_get_material(i) as ShaderMaterial
 			var paint: Material = swaps.get(from)
@@ -183,10 +201,21 @@ func show_sim(sim: PullSim) -> void:
 	var lugging := clampf((1800.0 - sim.engine_rpm()) / 1000.0, 0.0, 1.0) * sim.throttle
 	var shudder := 0.004 + 0.008 * sim.throttle + 0.014 * lugging
 	_body.position = Vector3(sin(_clock * 67.0) * shudder * 0.6, REAR_RADIUS + _lift - sim.squat + sin(_clock * 89.0) * shudder, 0.0) + extra_shake
-	for wheel in _rear_wheels:
+	var load_now := _of(sim, "engine_load", sim.throttle)
+	var sinks := [_of(sim, "sink_left", 0.0), _of(sim, "sink_right", 0.0)]
+	# Positive lean lifts the right side.
+	_body.rotation.z = _of(sim, "lean", 0.0)
+	for i in _rear_wheels.size():
+		var wheel := _rear_wheels[i] as MeshInstance3D
 		wheel.rotation.x = -sim.wheel_angle
-		# The tires squash instead of sinking into the ground.
-		wheel.position.y = sim.squat
+		# The tires squash instead of sinking into the ground, unless they have dug themselves in.
+		wheel.position.y = sim.squat - sinks[i]
+		var pressed := clampf(0.25 + load_now * 0.6 + sim.squat * 3.0, 0.0, 1.0)
+		for surface in wheel.mesh.get_surface_count():
+			var rubber := wheel.get_surface_override_material(surface) as ShaderMaterial
+			if rubber:
+				rubber.set_shader_parameter("squash", pressed)
+				rubber.set_shader_parameter("floor_y", position.y)
 	for wheel in _front_wheels:
 		wheel.rotation.x = -sim.tractor_x / FRONT_RADIUS
 
@@ -210,8 +239,15 @@ func show_sim(sim: PullSim) -> void:
 	_smoke.initial_velocity_min = 0.6 + sim.throttle * 2.0
 	_smoke.initial_velocity_max = 0.9 + sim.throttle * 2.6
 	# Black and thick when the engine is dragged down.
-	_smoke.color = Color.WHITE.lerp(Color(0.25, 0.23, 0.22), clampf(lugging * 1.6, 0.0, 1.0))
-	_smoke.scale_amount_max = 1.0 + lugging * 1.4
+	var black := _of(sim, "smoke", clampf(lugging * 1.6, 0.0, 1.0))
+	_smoke.color = Color(1, 1, 1, 0.7).lerp(Color(0.13, 0.12, 0.11, 1.0), black)
+	_smoke.scale_amount_max = 1.0 + black * 2.2
+
+
+## A value only some sims have.
+static func _of(sim: PullSim, name: String, otherwise: float) -> float:
+	var value: Variant = sim.get(name)
+	return float(value) if value != null else otherwise
 
 
 func _build_dirt_spray(side: float) -> CPUParticles3D:
