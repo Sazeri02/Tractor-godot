@@ -72,6 +72,17 @@ func lay_past(lane: float, length: float, track: Track = null) -> void:
 	_last_x = keep
 
 
+## The same, along the path it really took: [distance, lane, sink on the left, on the right].
+func lay_path(points: Array[Vector4]) -> void:
+	var keep := _last_x
+	_last_x = -1000.0
+	for at in points:
+		lay(at.x, at.y, at.z, at.w, 0.0)
+	_rows = {-1: [], 1: []}
+	_open = {-1: null, 1: null}
+	_last_x = keep
+
+
 func _build(side: int) -> void:
 	var rows: Array = _rows[side]
 	if rows.size() < 2:
