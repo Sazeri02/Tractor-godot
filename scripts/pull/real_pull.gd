@@ -30,7 +30,7 @@ const BEST_TORQUE := 2500.0
 const ENGINE_INERTIA := 3.6
 const CLUTCH_HOLDS := 2000.0
 ## Metres into the pull that the clutch may still slip.
-const CLUTCH_UNTIL := 7.0
+const CLUTCH_UNTIL := 15.0
 const STALL_RPM := 520.0
 ## The lever makes the gear this much shorter.
 const AMPLIFIER := 0.68
@@ -356,7 +356,8 @@ func _judge(dt: float) -> void:
 		_red_flag(Stop.STALLED, Ending.BOGGED_DOWN)
 	elif sled_x > 1.0:
 		stopped_for = stopped_for + dt if sled_v < 0.12 else 0.0
-		if stopped_for > 0.7:
+		# Near the line there is time to get going again.
+		if stopped_for > (2.5 if sled_x < CLUTCH_UNTIL else 0.7):
 			_red_flag(Stop.SLED_WON, Ending.SPUN_OUT if slip > 0.3 else Ending.BOGGED_DOWN)
 
 
