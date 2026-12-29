@@ -191,7 +191,10 @@ func show_sim(sim: PullSim) -> void:
 	var dug := sim.track.dug_at(sim.tractor_x, steered - WHEEL_X) \
 			+ sim.track.dug_at(sim.tractor_x, steered + WHEEL_X)
 	var ground := sim.track.height_at(sim.tractor_x)
-	position = Vector3(lane, ground - SINK * dug / 2.0, -sim.tractor_x)
+	var sinks := [_of(sim, "sink_left", -1.0), _of(sim, "sink_right", -1.0)]
+	# A tractor that digs goes down as a whole, and leans to the deeper side.
+	var down: float = (sinks[0] + sinks[1]) / 2.0 if sinks[0] >= 0.0 else SINK * dug / 2.0
+	position = Vector3(lane, ground - down, -sim.tractor_x)
 	# With the nose down the front wheels follow the ground.
 	var front := sim.track.height_at(sim.tractor_x + WHEELBASE) - ground
 	var tilt := sim.pitch + atan2(front, WHEELBASE) * (1.0 - clampf(sim.nose() * 4.0, 0.0, 1.0))
@@ -202,14 +205,13 @@ func show_sim(sim: PullSim) -> void:
 	var shudder := 0.004 + 0.008 * sim.throttle + 0.014 * lugging
 	_body.position = Vector3(sin(_clock * 67.0) * shudder * 0.6, REAR_RADIUS + _lift - sim.squat + sin(_clock * 89.0) * shudder, 0.0) + extra_shake
 	var load_now := _of(sim, "engine_load", sim.throttle)
-	var sinks := [_of(sim, "sink_left", 0.0), _of(sim, "sink_right", 0.0)]
 	# Positive lean lifts the right side.
 	_body.rotation.z = _of(sim, "lean", 0.0)
 	for i in _rear_wheels.size():
 		var wheel := _rear_wheels[i] as MeshInstance3D
 		wheel.rotation.x = -sim.wheel_angle
-		# The tires squash instead of sinking into the ground, unless they have dug themselves in.
-		wheel.position.y = sim.squat - sinks[i]
+		# The tires squash instead of sinking into the ground.
+		wheel.position.y = sim.squat
 		var pressed := clampf(0.25 + load_now * 0.6 + sim.squat * 3.0, 0.0, 1.0)
 		for surface in wheel.mesh.get_surface_count():
 			var rubber := wheel.get_surface_override_material(surface) as ShaderMaterial

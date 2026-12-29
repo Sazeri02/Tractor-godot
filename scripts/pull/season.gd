@@ -13,6 +13,8 @@ const ENGINE_PRICE := 700.0
 const WEAR_COUNTS := 3.0
 const KEPT: PackedStringArray = ["cash", "engine", "wins", "pulls", "number", "best", "usual", "gear", "pressure", "weight"]
 
+## Tests play without touching the saved game.
+var saving := true
 var cash := START_CASH
 ## 0 is fresh, 1 is seized.
 var engine := 0.0
@@ -22,7 +24,7 @@ var pulls := 0
 var number := 1
 var best := 0.0
 ## About how far the player gets, so Walt is worth pulling against.
-var usual := 170.0
+var usual := 215.0
 var gear := 1
 var pressure := 1
 var weight := 1
@@ -66,7 +68,7 @@ func enter() -> void:
 	cash -= fee()
 
 
-## Counts a pull. Returns the prize money.
+## Counts a pull. 0 feet means it was thrown out. Returns the prize money.
 func finish(feet: float, walt: float, wear: float) -> int:
 	var won := feet > walt or feet >= 300.0
 	var prize := purse() if won else 0
@@ -75,7 +77,8 @@ func finish(feet: float, walt: float, wear: float) -> int:
 	wins += 1 if won else 0
 	pulls += 1
 	best = maxf(best, feet)
-	usual = lerpf(usual, feet, 0.5)
+	if feet > 0.0:
+		usual = lerpf(usual, feet, 0.5)
 	save()
 	return prize
 
@@ -93,6 +96,8 @@ func setup() -> PullSetup:
 
 
 func save(path := PATH) -> void:
+	if not saving:
+		return
 	var file := ConfigFile.new()
 	for key in KEPT:
 		file.set_value("season", key, get(key))

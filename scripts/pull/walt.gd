@@ -5,8 +5,10 @@ extends RefCounted
 
 const NAME := "WALT"
 const NUMBER := 42
-const TRIES := 3
-const TICKS_EACH_FRAME := 200
+const TRIES := 5
+## Close enough to what makes a good contest, in feet.
+const GOOD_ENOUGH := 7.0
+const TICKS_EACH_FRAME := 150
 ## Seconds a pull may take before it is called off.
 const TOO_LONG := 60.0
 
@@ -26,6 +28,8 @@ var _skill := 0.5
 var _aim := 0.0
 var _seed := 0
 var _tries := 0
+## His engine's own wear, found by trying.
+var _worn := 0.0
 var _sim: RealPull
 var _hand: HiredHand
 var _closest := INF
@@ -40,11 +44,11 @@ func _init(tuning: Tuning, season: Season) -> void:
 	# The first day is ordinary dirt. After that the weather decides.
 	damp = 0.0 if season.pulls == 0 else rng.randf_range(-1.0, 1.0)
 	_skill = minf(0.2 + 0.15 * season.wins, 0.95)
-	_aim = clampf(season.usual + 6.0 * season.wins - 6.0, 110.0, 292.0)
+	_aim = clampf(season.usual + 6.0 * season.wins - 6.0, 150.0, 290.0)
 	_next_try()
 
 
-## Drives on for a frame. Of a few pulls it keeps the one that makes the best contest.
+## Drives on for a frame. Of a few pulls on the same dirt it keeps the best contest.
 func work(ticks := TICKS_EACH_FRAME) -> void:
 	for i in ticks:
 		if ready:
@@ -55,7 +59,7 @@ func work(ticks := TICKS_EACH_FRAME) -> void:
 		if _sim.phase == PullSim.Phase.DONE or _sim.tick > TOO_LONG * PullSim.TICKS_PER_SECOND:
 			_keep_if_closer()
 			_tries += 1
-			if _tries < TRIES:
+			if _tries < TRIES and _closest > GOOD_ENOUGH:
 				_next_try()
 			else:
 				ready = true
@@ -63,14 +67,16 @@ func work(ticks := TICKS_EACH_FRAME) -> void:
 
 
 func _next_try() -> void:
-	var how := PullSetup.make(0 if damp > 0.5 else 1, clampi(roundi(1.0 - damp * 1.2), 0, 2), 1 + _tries % 2)
-	_sim = RealPull.new(_tuning, how, Track.clay(_tuning, _seed + _tries, damp), damp)
+	var how := PullSetup.make(0 if damp > 0.5 else 1, clampi(roundi(1.0 - damp * 1.2), 0, 2), 1)
+	_sim = RealPull.new(_tuning, how, Track.clay(_tuning, _seed, damp), damp)
+	_sim.worn = _worn
 	_path = []
 	_hand = HiredHand.make(_skill, _seed + _tries)
 
 
 func _keep_if_closer() -> void:
 	var got := _sim.distance_feet()
+	_worn = clampf(_worn + (got - _aim) / 300.0 * 0.6, -0.15, 0.4)
 	# A full pull cannot be beaten, so it is the last thing to pick.
 	var away := absf(got - _aim) + (500.0 if got > 297.0 else 0.0)
 	if away >= _closest:

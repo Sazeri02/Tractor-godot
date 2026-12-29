@@ -24,7 +24,6 @@ var _last_chain := 0.0
 var _last_phase := PullSim.Phase.READY
 var _last_feet := 0.0
 var _next_rattle := 0.0
-var _next_beat := 0.0
 var _was_last_ten := false
 var _was_loose := false
 var _next_creak := 0.0
@@ -133,14 +132,9 @@ func show_sim(sim: PullSim, delta: float) -> void:
 
 	if last_ten and not _was_last_ten:
 		play("shout", 0.9)
-		_next_beat = 0.0
 	elif _was_last_ten and pulling and not last_ten:
 		play("cheer", 0.9, 1.1)
 	_was_last_ten = last_ten
-	_next_beat -= delta
-	if last_ten and _next_beat <= 0.0:
-		play("heart", 0.7 + 0.3 * tension, 1.0 + tension * 0.15)
-		_next_beat = lerpf(0.85, 0.4, tension)
 
 	_chain(sim, pulling, delta)
 	_nose(sim, pulling, delta)

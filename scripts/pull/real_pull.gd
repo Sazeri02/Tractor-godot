@@ -20,15 +20,17 @@ const FINE_DT := 1.0 / (TICKS_PER_SECOND * FINE_STEPS)
 ## The white lines, in metres from the middle.
 const HALF_TRACK := 4.4
 ## Speed at 2200 rpm in each gear, in metres each second.
-const GEAR_SPEEDS: Array[float] = [6.2, 7.0, 7.9]
+const GEAR_SPEEDS: Array[float] = [6.4, 7.7, 8.7]
 const RATED := 2200.0 / RPM
 ## Share of the engine's best torque at each speed: [rpm, share]. A turbo diesel: strong while
 ## it is kept spinning, weak once it is dragged down.
 const TORQUE: Array[Vector2] = [Vector2(0, 0.4), Vector2(500, 0.5), Vector2(900, 0.72), Vector2(1200, 0.87),
 		Vector2(1500, 0.96), Vector2(1800, 1.0), Vector2(2300, 0.97), Vector2(2700, 0.85), Vector2(3000, 0.0), Vector2(9000, 0.0)]
-const BEST_TORQUE := 1900.0
+const BEST_TORQUE := 2500.0
 const ENGINE_INERTIA := 3.6
-const CLUTCH_HOLDS := 1500.0
+const CLUTCH_HOLDS := 2000.0
+## Metres into the pull that the clutch may still slip.
+const CLUTCH_UNTIL := 7.0
 const STALL_RPM := 520.0
 ## The lever makes the gear this much shorter.
 const AMPLIFIER := 0.68
@@ -44,12 +46,12 @@ const BARS_BACK := 1.5
 const WHEELS_KG := 700.0
 const SLED_KG := 13500.0
 const SLED_WHEELS := 0.02
-const PAN_START := 0.15
-const PAN_END := 0.78
-const PAN_CURVE := 0.42
+const PAN_START := 0.3
+const PAN_END := 1.05
+const PAN_CURVE := 1.2
 ## How much the washboard dirt shakes the weight on and off the tires.
 const ROUGH := 0.17
-const GRIP := 0.88
+const GRIP := 0.95
 const GRIP_VARIES := 0.32
 
 ## -1 is left, 1 is right. Set before each step().
@@ -64,7 +66,7 @@ var yaw_v := 0.0
 ## How far each rear tire has dug itself down, in metres.
 var sink_left := 0.0
 var sink_right := 0.0
-## Tilt of the whole tractor when one side is deeper, in radians. Positive leans right.
+## Tilt of the whole tractor when one side is deeper, in radians. Positive lifts the right side.
 var lean := 0.0
 ## 0 is a clear stack, 1 is thick black smoke.
 var smoke := 0.0
@@ -159,7 +161,7 @@ func _torque(speed: float) -> float:
 ## Grip against slip: it climbs fast, peaks at about 15 percent and falls away.
 static func bite(slipping: float) -> float:
 	var s := absf(slipping) / 0.16
-	var grip := s * (2.0 - s) if s < 1.0 else 0.52 + 0.48 / (1.0 + (s - 1.0) * (s - 1.0) * 1.3)
+	var grip := s * (2.0 - s) if s < 1.0 else 0.44 + 0.56 / (1.0 + (s - 1.0) * (s - 1.0) * 1.3)
 	return grip * signf(slipping)
 
 
@@ -192,6 +194,10 @@ func _fine_step() -> void:
 		engine_speed = maxf(engine_speed + (burning + idling - revving - twist) / ENGINE_INERTIA * dt, 0.0)
 		if tied >= minf(engine_speed, 1250.0 / RPM) and _clutch > 0.1:
 			_locked = true
+	elif sled_x < CLUTCH_UNTIL and tied < 900.0 / RPM:
+		# Nobody stalls on the line: the driver's foot is still on the clutch.
+		_locked = false
+		_clutch = 0.75
 	if _locked:
 		engine_speed = tied
 		twist = burning if phase != Phase.DONE else 0.0
@@ -224,7 +230,7 @@ func _fine_step() -> void:
 
 	# --- Tires on clay ---
 	var rim := wheel_speed * WHEEL_RADIUS
-	var slipping := clampf((rim - tractor_v) / maxf(absf(rim), 0.6), -1.0, 1.0)
+	var slipping := clampf((rim - tractor_v) / maxf(absf(rim), 2.2), -1.0, 1.0)
 	var held := bite(slipping)
 	var left := held * ground_grip(-1.0) * on_rear / 2.0
 	var right := held * ground_grip(1.0) * on_rear / 2.0
@@ -299,7 +305,7 @@ func _dig(dt: float) -> void:
 			sink_left = deep
 		else:
 			sink_right = deep
-	lean = lerpf(lean, atan2(sink_right - sink_left, WHEEL_X * 2.0), dt / 0.1)
+	lean = lerpf(lean, atan2(sink_left - sink_right, WHEEL_X * 2.0), dt / 0.1)
 
 
 func _work_engine(dt: float) -> void:

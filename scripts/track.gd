@@ -73,6 +73,17 @@ func _place_bumps(rng: RandomNumberGenerator, tuning: Tuning) -> void:
 				_heights[i] += bump.y * (0.5 + 0.5 * cos(PI * away))
 
 
+## The same dirt, to drive on without marking this one.
+func copy() -> Track:
+	var made := Track.new(Tuning.new(), true)
+	made.length = length
+	made.rows = rows
+	made.quality = quality.duplicate()
+	made.dug = dug.duplicate()
+	made._rough = _rough
+	return made
+
+
 ## A flat clay strip with dry, slick patches and damp, tacky ones to steer between.
 ## `damp` runs from -1, baked and dusty, to 1, just watered.
 static func clay(tuning: Tuning, number: int, damp: float) -> Track:

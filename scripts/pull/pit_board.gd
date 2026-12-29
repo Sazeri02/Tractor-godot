@@ -6,24 +6,24 @@ extends CanvasLayer
 signal chosen
 signal repaired
 
-const DIRT: Array[String] = ["DRY AND DUSTY", "GOOD CLAY", "WATERED THIS MORNING"]
+const DIRT: Array[String] = ["Dry and dusty", "Good clay", "Watered this morning"]
 const ROWS := [
 	["GEAR", "gear", ["2ND", "3RD", "4TH"],
-			["Slow and sure. Little momentum.", "Quick, but the tires let go sooner.", "Carries the most speed. Bogs when it gets heavy."]],
+			["Slow and sure. Little momentum.", "Quick, but the tires let go sooner.", "Most speed. Bogs when it gets heavy."]],
 	["TIRES", "pressure", ["8 PSI", "12 PSI", "17 PSI"],
 			["Bites in wet clay. Slides on dry.", "Fair on any dirt.", "Bites in dry clay. Slides on wet."]],
 	["WEIGHTS", "weight", ["REAR", "MIDDLE", "FRONT"],
-			["The nose comes up early. Hard to steer.", "The nose floats late in the pull.", "The nose stays down and steers. Rolls heavier."]],
+			["Nose comes up early. Hard to steer.", "Nose floats late in the pull.", "Nose stays down and steers. Rolls heavier."]],
 ]
 
 var _season: Season
 var _row := 0
 var _box := VBoxContainer.new()
-var _title := HudStyle.label(38)
-var _lines := HudStyle.label(22)
+var _title := HudStyle.label(36)
+var _lines := HudStyle.label(19)
 var _choices := VBoxContainer.new()
 var _buttons: Array[Array] = []
-var _about := HudStyle.label(20)
+var _about := HudStyle.label(18)
 var _repair := HudStyle.button("")
 var _go := HudStyle.button("")
 var _can_go := false
@@ -40,14 +40,14 @@ func _ready() -> void:
 	panel.add_theme_stylebox_override("panel", HudStyle.panel())
 	panel.size_flags_horizontal = Control.SIZE_SHRINK_END
 	panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	panel.custom_minimum_size.x = 430
+	panel.custom_minimum_size.x = 440
 	side.add_child(panel)
 	_box.add_theme_constant_override("separation", 10)
 	panel.add_child(_box)
 	for label: Label in [_title, _lines, _about]:
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_title.add_theme_color_override("font_color", HudStyle.ACCENT)
-	_about.custom_minimum_size.y = 56
+	_about.custom_minimum_size.y = 28
 	_box.add_child(_title)
 	_box.add_child(_lines)
 	_box.add_child(_choices)
@@ -70,7 +70,16 @@ func _ready() -> void:
 	_choices.add_child(_about)
 	_box.add_child(_repair)
 	_box.add_child(_go)
-	_repair.add_theme_font_size_override("font_size", 20)
+	_repair.add_theme_font_size_override("font_size", 18)
+	_go.add_theme_font_size_override("font_size", 25)
+	for button: Button in [_repair, _go] + _buttons[0] + _buttons[1] + _buttons[2]:
+		for state: String in ["normal", "hover", "pressed"]:
+			var box := button.get_theme_stylebox(state).duplicate() as StyleBoxFlat
+			box.content_margin_top = 9
+			box.content_margin_bottom = 9
+			box.content_margin_left = 8
+			box.content_margin_right = 8
+			button.add_theme_stylebox_override(state, box)
 	_repair.pressed.connect(_fix)
 	_go.pressed.connect(func() -> void: chosen.emit())
 
@@ -79,8 +88,8 @@ func _ready() -> void:
 func show_choices(season: Season, walt: float, damp: float) -> void:
 	_season = season
 	_title.text = "BEAT %s" % PullHud.feet_and_inches(walt)
-	_lines.text = "%s\nEntry $%d.  Win $%d.  You have $%d.%s" % [DIRT[clampi(roundi(damp * 1.4) + 1, 0, 2)], season.fee(), season.purse(),
-			season.cash, "" if season.pulls == 0 else "\nYou won %d.  %d makes you county champion." % [season.wins, Season.WINS_NEEDED]]
+	_lines.text = "%s.  Wins: %d of %d.\nEntry $%d.  Prize $%d.  You have $%d." % [DIRT[clampi(roundi(damp * 1.4) + 1, 0, 2)],
+			season.wins, Season.WINS_NEEDED, season.fee(), season.purse(), season.cash]
 	_choices.show()
 	_go.text = "TO THE LINE  (SPACE)"
 	_refresh()

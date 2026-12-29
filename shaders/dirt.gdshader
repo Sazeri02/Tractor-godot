@@ -66,16 +66,16 @@ void fragment() {
 	// The edge of the good line is ragged, but only a little, so it can be trusted.
 	vec2 wobble = vec2(value_noise(ground * 1.7) - 0.5, value_noise(ground * 1.7 + 40.0) - 0.5);
 	float quality = texture(data, spot + wobble * vec2(0.6 / data_width, 1.2 / data_length)).r;
-	// Beyond the driving strip the dirt is plain and dry.
-	quality = mix(quality, 0.28, smoothstep(3.6, 4.6, abs(world.x)));
+	// Beyond the driving strip it is plain clay.
+	quality = mix(quality, 0.52, smoothstep(3.6, 4.6, abs(world.x)));
 	float dug = texture(data, spot).g * step(abs(world.x), 4.2);
 	vec4 driven = texture(trail, vec2(0.5, spot.y));
 	float from_middle = world.x - (driven.r * data_width + data_left);
 
-	vec3 pale = vec3(0.72, 0.52, 0.35);
-	vec3 dark = vec3(0.21, 0.09, 0.062);
+	vec3 pale = vec3(0.6, 0.385, 0.255);
+	vec3 dark = vec3(0.2, 0.088, 0.06);
 	// Three clear steps, so dust, clay and damp clay can be told apart well ahead.
-	vec3 clay = vec3(0.47, 0.245, 0.16);
+	vec3 clay = vec3(0.4, 0.2, 0.13);
 	vec3 color = mix(mix(pale, clay, smoothstep(0.34, 0.47, quality)), dark, smoothstep(0.6, 0.73, quality));
 	// Fade the detail far away so it does not shimmer.
 	float near = 1.0 - smoothstep(18.0, 60.0, length(VERTEX));
