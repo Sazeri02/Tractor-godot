@@ -65,7 +65,9 @@ func _draw_sheet() -> void:
 	if lever:
 		_line(font, "T/A", Vector2(103, _sheet.size.y - 200), 22, HudStyle.ACCENT)
 	if hint != "":
-		_line(font, hint, Vector2(middle, _sheet.size.y - 44), 26, Color(HudStyle.INK, minf(_hint_age * 5.0, 1.0)))
+		# On a tall phone the dial is in the way.
+		var low := 240.0 if _sheet.size.x < _sheet.size.y else 44.0
+		_line(font, hint, Vector2(middle, _sheet.size.y - low), 26, Color(HudStyle.INK, minf(_hint_age * 5.0, 1.0)))
 	if paused:
 		_sheet.draw_rect(Rect2(Vector2.ZERO, _sheet.size), Color(0, 0, 0, 0.55))
 		_line(font, "PAUSED. CLICK TO GO ON.", _sheet.size / 2.0, 40, HudStyle.INK)

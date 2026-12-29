@@ -7,9 +7,9 @@ extends Node3D
 enum Mode { WAIT, BOARD, PULL, MEASURE, RESULT }
 
 ## Where the camera rides, and what it looks at, measured from the rear axle.
-const RIDES := Vector3(6.0, 2.45, 4.9)
-const RIDES_CLOSE := Vector3(5.3, 1.6, 3.6)
-const LOOKS := Vector3(0.35, 0.75, -4.0)
+const RIDES := Vector3(6.1, 3.0, 7.5)
+const RIDES_CLOSE := Vector3(5.4, 1.9, 6.2)
+const LOOKS := Vector3(-0.3, 0.8, -2.0)
 const PARKED := Vector3(4.6, 1.5, -5.6)
 const PARKED_LOOKS := Vector3(-1.5, 1.0, 0.2)
 ## Seconds the measuring has the screen.
@@ -124,7 +124,7 @@ func _set_up() -> void:
 	_walts_tractor.lane = -5.5
 	_walts_tractor.show_sim(parked)
 	_judges[0].position = Vector3(STAKE_X - 0.3, 0, mark - 3.2)
-	_judges[1].position = Vector3(4.9, 0, -300.0 / PullSim.FEET - 1.0)
+	_judges[1].position = Vector3(5.5, 0, -300.0 / PullSim.FEET - 1.0)
 	for judge in _judges:
 		judge.show_flag("none")
 	_starter.show_flag("none")
