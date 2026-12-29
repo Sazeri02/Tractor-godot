@@ -33,6 +33,7 @@ var length := LENGTH
 var rows := 500
 
 var _heights := PackedFloat32Array()
+var _rough: FastNoiseLite
 
 
 ## The run needs a longer strip than the county fair, with no ridges or holes of its own.
@@ -72,6 +73,33 @@ func _place_bumps(rng: RandomNumberGenerator, tuning: Tuning) -> void:
 				_heights[i] += bump.y * (0.5 + 0.5 * cos(PI * away))
 
 
+## A flat clay strip with dry, slick patches and damp, tacky ones to steer between.
+## `damp` runs from -1, baked and dusty, to 1, just watered.
+static func clay(tuning: Tuning, number: int, damp: float) -> Track:
+	var made := Track.new(tuning, true)
+	made.length = LENGTH
+	made.rows = int(LENGTH / CELL)
+	made.quality.resize(made.rows * COLUMNS)
+	made.dug.resize(made.rows * COLUMNS)
+	var noise := FastNoiseLite.new()
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.fractal_octaves = 2
+	noise.seed = number
+	noise.frequency = 1.0
+	made._rough = FastNoiseLite.new()
+	made._rough.seed = number + 100
+	made._rough.frequency = 0.22
+	made._rough.fractal_octaves = 2
+	for row in made.rows:
+		var x := START + row * CELL
+		# The start is packed by everyone who pulled before.
+		var even := clampf((x - 4.0) / 12.0, 0.0, 1.0)
+		for column in COLUMNS:
+			var spot := noise.get_noise_2d(x / 17.0, LEFT + column * COLUMN_WIDTH / 4.2) * 1.9
+			made.quality[row * COLUMNS + column] = clampf(damp * 0.35 + lerpf(0.3, spot, even), -1.0, 1.0)
+	return made
+
+
 ## Stretches of soft and firm dirt, each a few metres long.
 func _place_patches(rng: RandomNumberGenerator, tuning: Tuning) -> void:
 	var soft := tuning.num("dirt", "softness")
@@ -101,6 +129,11 @@ func height_at(x: float) -> float:
 	var at := clampf((x - START) / FINE, 0.0, _heights.size() - 2.0)
 	var i := int(at)
 	return lerpf(_heights[i], _heights[i + 1], at - i)
+
+
+## How the washboard shakes a tractor here, about -1 to 1.
+func rough_at(x: float) -> float:
+	return (_rough.get_noise_1d(x) * 1.9) * clampf((x - 5.0) / 10.0, 0.0, 1.0) if _rough else 0.0
 
 
 ## How steeply the ground climbs. 0.1 is ten centimetres in a metre.
