@@ -6,7 +6,8 @@ extends Node
 const FOLDER := "res://assets/audio/"
 const SETTINGS := "user://sound.cfg"
 ## The engine loops were made at this speed.
-const ENGINE_RPM := 1500.0
+## The recordings sound right at this speed.
+const ENGINE_RPM := 1800.0
 ## Names other scripts ask for, mapped onto the recordings.
 const STAND_INS := {"slam": "thud", "fanfare": "cheer"}
 
@@ -25,6 +26,7 @@ var _last_feet := 0.0
 var _next_rattle := 0.0
 var _next_beat := 0.0
 var _was_last_ten := false
+var _was_loose := false
 var _next_creak := 0.0
 var _last_snap := 0.0
 var _last_lurch := 0.0
@@ -45,7 +47,7 @@ func _ready() -> void:
 	if saved.load(SETTINGS) == OK:
 		muted = saved.get_value("sound", "muted", false)
 	AudioServer.set_bus_mute(0, muted)
-	for name: String in ["engine_idle", "engine_load", "spin", "sled", "crowd", "stamp"]:
+	for name: String in ["engine_idle", "engine_load", "spin", "sled", "crowd", "stamp", "knock"]:
 		var player := AudioStreamPlayer.new()
 		var stream := (load(FOLDER + name + ".wav") as AudioStreamWAV).duplicate() as AudioStreamWAV
 		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
@@ -101,7 +103,7 @@ func show_sim(sim: PullSim, delta: float) -> void:
 	var tension := Feel.number(sim, "tension") if last_ten else 0.0
 
 	# Load: how hard the engine is working. It takes over from the idle as it rises.
-	var lugging := clampf((1700.0 - rpm) / 900.0, 0.0, 1.0) * sim.throttle
+	var lugging := clampf((1700.0 - rpm) / 900.0, 0.0, 1.0) * sim.throttle if pulling else 0.0
 	var load_amount := Feel.number(sim, "engine_load",
 			clampf(sim.throttle * (0.55 + 0.45 * near) + lugging * 0.6, 0.0, 1.0))
 	# A struggling engine shudders.
@@ -111,8 +113,15 @@ func show_sim(sim: PullSim, delta: float) -> void:
 	_loop("engine_idle", 0.6 * (1.0 - load_amount * 0.75), pitch, delta)
 	_loop("engine_load", 0.75 * load_amount, pitch, delta)
 
-	var spin := clampf((sim.slip - 0.2) * 2.2, 0.0, 1.0) if pulling else 0.0
-	_loop("spin", spin * 0.8, 0.8 + clampf(sim.wheel_speed / 20.0, 0.0, 0.7), delta)
+	# Lugging: the engine hammers, slower and louder the further it is dragged down.
+	_loop("knock", lugging * lugging * 0.7, 0.55 + clampf(rpm / 3000.0, 0.0, 0.5), delta)
+	# Breaking loose: gravel tearing, with a bang from the tyres as they let go.
+	var spin := clampf((sim.slip - 0.22) * 3.5, 0.0, 1.0) if pulling else 0.0
+	_loop("spin", spin, 0.9 + clampf(sim.wheel_speed / 14.0, 0.0, 0.8), delta)
+	var loose := pulling and sim.slip > 0.3 and sim.tractor_v > 0.3
+	if loose and not _was_loose:
+		play("thud", 0.5, 1.4)
+	_was_loose = loose
 	var drag := clampf(sim.sled_v / 5.0, 0.0, 1.0) if sim.sled_v > 0.05 else 0.0
 	_loop("sled", drag * (0.45 + 0.55 * near), 0.7 + drag * 0.5, delta)
 	# The crowd builds with the distance, then comes to its feet in the last ten.

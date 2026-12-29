@@ -72,9 +72,11 @@ void fragment() {
 	vec4 driven = texture(trail, vec2(0.5, spot.y));
 	float from_middle = world.x - (driven.r * data_width + data_left);
 
-	vec3 pale = vec3(0.56, 0.32, 0.215);
-	vec3 dark = vec3(0.25, 0.11, 0.075);
-	vec3 color = mix(pale, dark, smoothstep(0.28, 0.72, quality));
+	vec3 pale = vec3(0.72, 0.52, 0.35);
+	vec3 dark = vec3(0.21, 0.09, 0.062);
+	// Three clear steps, so dust, clay and damp clay can be told apart well ahead.
+	vec3 clay = vec3(0.47, 0.245, 0.16);
+	vec3 color = mix(mix(pale, clay, smoothstep(0.34, 0.47, quality)), dark, smoothstep(0.6, 0.73, quality));
 	// Fade the detail far away so it does not shimmer.
 	float near = 1.0 - smoothstep(18.0, 60.0, length(VERTEX));
 	float chunk = pebbles(ground * 7.0) * near;
